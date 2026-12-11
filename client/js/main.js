@@ -18,6 +18,7 @@ import { SoundEngine } from './audio.js';
 import { QuestManager } from './quests.js';
 import { ArcadeMiniGame } from './arcade.js';
 import { AuthClient } from './auth.js';
+import { OnlineAndAdminUI } from './adminUI.js';
 
 const DEFAULT_COLORS = [
   { id: 'cobalt', name: 'Jaket Biru', hex: '#3b82f6' },
@@ -97,8 +98,11 @@ function initGame() {
   const hudAvatarCtx = hudAvatarCanvas.getContext('2d');
   const hudNameEl = document.getElementById('hud-player-name');
   const hudAccountTagEl = document.getElementById('hud-account-tag');
+  const hudAdminBadgeEl = document.getElementById('hud-admin-badge');
   const hudSaveStatusEl = document.getElementById('hud-save-status');
   const hudLogoutBtn = document.getElementById('hud-logout-btn');
+  const hudOnlineBtn = document.getElementById('hud-online-btn');
+  const hudAdminBtn = document.getElementById('hud-admin-btn');
   const hudZoneEl = document.getElementById('hud-zone-name');
   const hudCoordsEl = document.getElementById('hud-coords');
   const hudOnlineEl = document.getElementById('hud-online-count');
@@ -116,7 +120,7 @@ function initGame() {
 
   const renderer = new WorldRenderer(gameCanvas, minimapCanvas, outdoorWorld, atlas);
 
-  // Dynamic Day/Night & Weather State (starts at sunny morning 09:30, full 24h cycle = 240s)
+  // Dynamic Day/Night & Weather State (can also be overridden globally by Admin)
   const envState = {
     gameMinutes: 9 * 60 + 30, // 0..1440
     isNight: false,
@@ -124,6 +128,7 @@ function initGame() {
     sunsetStrength: 0,
     isRaining: false,
     rainTimer: 75,
+    serverLocked: false,
     timeLabel: '09:30 • Pagi',
   };
 
@@ -155,20 +160,42 @@ function initGame() {
     envState.timeLabel = `${icon} ${hh}:${mm} ${period}${envState.isRaining ? ' (Hujan)' : ''}${bonus}`;
   }
 
+  function applyServerWorldEnv(serverEnv) {
+    if (!serverEnv || typeof serverEnv !== 'object') return;
+    if (serverEnv.mode === 'manual') {
+      envState.serverLocked = true;
+      if (Number.isFinite(Number(serverEnv.gameMinutes))) {
+        envState.gameMinutes = Number(serverEnv.gameMinutes);
+      }
+      if (typeof serverEnv.isRaining === 'boolean') {
+        envState.isRaining = serverEnv.isRaining;
+      }
+    } else {
+      envState.serverLocked = false;
+      if (typeof serverEnv.isRaining === 'boolean') {
+        envState.isRaining = serverEnv.isRaining;
+      }
+    }
+    computeEnvLighting();
+    if (hudTimeTextEl) hudTimeTextEl.textContent = envState.timeLabel;
+  }
+
   function updateEnvironment(dt) {
-    // 6 in-game minutes per real second (~4 real minutes per full 24h day)
-    envState.gameMinutes = (envState.gameMinutes + dt * 6) % 1440;
-    envState.rainTimer -= dt;
-    if (envState.rainTimer <= 0) {
-      envState.isRaining = !envState.isRaining;
-      envState.rainTimer = envState.isRaining ? 42 : 85;
-      if (localPlayer) {
-        appendChatLog({
-          text: envState.isRaining
-            ? '🌧️ Hujan gerimis turun di Kota Eldoria! Peluang ikan langka & eksklusif meningkat!'
-            : '☀️ Hujan reda, langit Kota Eldoria kembali cerah.',
-          isSystem: true,
-        });
+    if (!envState.serverLocked) {
+      // 6 in-game minutes per real second (~4 real minutes per full 24h day)
+      envState.gameMinutes = (envState.gameMinutes + dt * 6) % 1440;
+      envState.rainTimer -= dt;
+      if (envState.rainTimer <= 0) {
+        envState.isRaining = !envState.isRaining;
+        envState.rainTimer = envState.isRaining ? 42 : 85;
+        if (localPlayer) {
+          appendChatLog({
+            text: envState.isRaining
+              ? '🌧️ Hujan gerimis turun di Kota Eldoria! Peluang ikan langka & eksklusif meningkat!'
+              : '☀️ Hujan reda, langit Kota Eldoria kembali cerah.',
+            isSystem: true,
+          });
+        }
       }
     }
     computeEnvLighting();
@@ -186,6 +213,7 @@ function initGame() {
   let fishSpot = null;
   let speedBoostUntil = 0;
   let lastRestBonusAt = 0;
+  let adminUI = null;
   const pressedKeys = new Set();
 
   const transition = {
@@ -195,7 +223,7 @@ function initGame() {
     pendingDoor: null,
   };
 
-  function appendChatLog({ nickname, color, text, isSystem = false, isAnnouncement = false }) {
+  function appendChatLog({ nickname, role = 'player', color, text, isSystem = false, isAnnouncement = false }) {
     const item = document.createElement('div');
     if (isAnnouncement) {
       item.className = 'chat-entry chat-announce';
@@ -207,8 +235,8 @@ function initGame() {
       item.className = 'chat-entry';
       const nameSpan = document.createElement('span');
       nameSpan.className = 'chat-author';
-      nameSpan.style.color = color || '#f2cf72';
-      nameSpan.textContent = `${nickname}: `;
+      nameSpan.style.color = role === 'admin' ? '#f5c84c' : color || '#f2cf72';
+      nameSpan.textContent = role === 'admin' ? `👑 [ADMIN] ${nickname}: ` : `${nickname}: `;
 
       const msgSpan = document.createElement('span');
       msgSpan.className = 'chat-text';
@@ -226,7 +254,10 @@ function initGame() {
   }
 
   function updateOnlineCounter() {
-    hudOnlineEl.textContent = `${network.getOnlineCount()} Online`;
+    if (hudOnlineEl) {
+      hudOnlineEl.textContent = `${network.getOnlineCount()} Online ▾`;
+    }
+    adminUI?.onPlayersChangedLive?.();
   }
 
   function drawHudAvatar(colorHex) {
@@ -397,7 +428,9 @@ function initGame() {
       fishing.isBagOpen ||
       fishing.isLeaderboardOpen ||
       quests.isModalOpen ||
-      arcadeGame.isOpen
+      arcadeGame.isOpen ||
+      Boolean(adminUI?.isOnlineOpen) ||
+      Boolean(adminUI?.isAdminOpen)
     );
   }
 
@@ -407,6 +440,46 @@ function initGame() {
     fishing.closeLeaderboard();
     quests.closeModal();
     arcadeGame.close();
+    adminUI?.closeOnline?.();
+    adminUI?.closeAdmin?.();
+  }
+
+  function syncAdminHudVisibility() {
+    const isAdminNow = localPlayer?.role === 'admin' || auth.isAdmin();
+    hudAdminBadgeEl?.classList.toggle('hidden', !isAdminNow);
+    hudAdminBtn?.classList.toggle('hidden', !isAdminNow);
+  }
+
+  function applyDirectTeleport({ room = 'outdoor', x = null, y = null, dir = 'up', label = null }) {
+    if (!localPlayer) return;
+    pressedKeys.clear();
+    fishing.cancel(true);
+    closeAllModals();
+    const targetSpace = getSpace(room);
+    currentRoom = room;
+    localPlayer.room = room;
+    localPlayer.x = x !== null && x !== undefined ? x : targetSpace.spawnX;
+    localPlayer.y = y !== null && y !== undefined ? y : targetSpace.spawnY;
+    localPlayer.dir = dir || 'up';
+    localPlayer.moving = false;
+    localPlayer.fishing = null;
+
+    renderer.snapCameraTo(targetSpace, localPlayer);
+    network.sendMovement(localPlayer, true);
+    sfx.playDoor();
+
+    if (minimapTitleEl) {
+      minimapTitleEl.textContent =
+        room === 'outdoor' ? 'PETA KOTA ELDORIA' : `RUANG: ${targetSpace.name.toUpperCase()}`;
+    }
+    hudZoneEl.textContent = targetSpace.getZoneName(localPlayer.x, localPlayer.y);
+    hudCoordsEl.textContent = `${Math.round(localPlayer.x)}, ${Math.round(localPlayer.y)}`;
+    if (room !== 'outdoor') {
+      quests.onEnterRoom(room);
+    }
+    if (label) {
+      appendChatLog({ text: `⚡ Teleport ke ${label}.`, isSystem: true });
+    }
   }
 
   // Trigger Synced Pixel Emote
@@ -503,11 +576,92 @@ function initGame() {
       }
     },
     onPlayersChanged: () => updateOnlineCounter(),
+    onSelfUpdated: (selfUpdate) => {
+      if (!localPlayer || !selfUpdate) return;
+      if (selfUpdate.role && selfUpdate.role !== localPlayer.role) {
+        localPlayer.role = selfUpdate.role;
+        if (auth.user) auth.user.role = selfUpdate.role;
+        syncAdminHudVisibility();
+      }
+      localPlayer.muted = Boolean(selfUpdate.muted);
+    },
+    onWorldEnvUpdate: (serverEnv) => applyServerWorldEnv(serverEnv),
     onSystemMessage: (text) => appendChatLog({ text, isSystem: true }),
     onAnnouncement: (text) => appendChatLog({ text, isAnnouncement: true }),
+    onAdminBroadcast: (msg) => {
+      sfx.playLevelUp();
+      adminUI?.showBroadcastBanner(msg.nickname, msg.text);
+      appendChatLog({
+        text: `👑 [PENGUMUMAN ADMIN — ${msg.nickname}]: ${msg.text}`,
+        isAnnouncement: true,
+      });
+    },
+    onAdminDirective: (dir) => {
+      if (!localPlayer || !dir) return;
+      if (dir.type === 'teleport') {
+        applyDirectTeleport({
+          room: dir.room || 'outdoor',
+          x: dir.x,
+          y: dir.y,
+          dir: 'down',
+        });
+        appendChatLog({
+          text: `⚡ Admin ${dir.by || ''} memindahkan Anda ke lokasi mereka.`,
+          isAnnouncement: true,
+        });
+      } else if (dir.type === 'grant') {
+        const coins = Number(dir.coins || 0);
+        const xp = Number(dir.xp || 0);
+        if (coins > 0) fishing.addCoins(coins);
+        if (xp > 0) quests.addXp(xp);
+        sfx.playQuestClaim();
+        const parts = [];
+        if (coins > 0) parts.push(`+${coins} Koin`);
+        if (xp > 0) parts.push(`+${xp} XP`);
+        if (parts.length > 0) {
+          renderer.addFloatingText(localPlayer.x, localPlayer.y - 72, `🎁 ${parts.join(' & ')}!`, '#f5c84c');
+          appendChatLog({
+            text: `🎁 Admin ${dir.by || ''} memberi Anda hadiah ${parts.join(' & ')}!`,
+            isAnnouncement: true,
+          });
+        }
+        flushAccountSave();
+      } else if (dir.type === 'mute_status') {
+        localPlayer.muted = Boolean(dir.muted);
+        appendChatLog({
+          text: localPlayer.muted
+            ? `🔇 Chat Anda dibisukan (mute) oleh Admin ${dir.by || ''}.`
+            : `🔊 Chat Anda telah diaktifkan kembali oleh Admin ${dir.by || ''}.`,
+          isAnnouncement: true,
+        });
+      } else if (dir.type === 'muted_reject') {
+        appendChatLog({
+          text: `🔇 ${dir.message || 'Anda sedang di-mute oleh Admin dan tidak dapat mengirim chat.'}`,
+          isSystem: true,
+        });
+      } else if (dir.type === 'role_changed') {
+        localPlayer.role = dir.role === 'admin' ? 'admin' : 'player';
+        if (auth.user) auth.user.role = localPlayer.role;
+        syncAdminHudVisibility();
+        appendChatLog({
+          text:
+            localPlayer.role === 'admin'
+              ? `👑 Anda dipromosikan menjadi ADMIN oleh ${dir.by || 'Admin'}! Tekan [P] untuk membuka Panel Admin.`
+              : `Role akun Anda diubah menjadi Player oleh ${dir.by || 'Admin'}.`,
+          isAnnouncement: true,
+        });
+        if (localPlayer.role !== 'admin') {
+          adminUI?.closeAdmin?.();
+        }
+      }
+    },
+    onKicked: (reason) => {
+      handleForcedKickReturn(reason);
+    },
     onChatMessage: (msg) =>
       appendChatLog({
         nickname: msg.nickname,
+        role: msg.role || 'player',
         color: msg.color,
         text: msg.text,
       }),
@@ -516,6 +670,39 @@ function initGame() {
         localPlayer.speechBubble = { text, createdAt: performance.now(), expiresAt };
       }
     },
+  });
+
+  // Online Players Roster ([O]) & Authoritative Admin Control Panel ([P])
+  adminUI = new OnlineAndAdminUI({
+    auth,
+    network,
+    sfx,
+    getLocalPlayer: () => localPlayer,
+    getCurrentRoom: () => currentRoom,
+    isAdmin: () => localPlayer?.role === 'admin' || auth.isAdmin(),
+    onTeleportSelf: (dest) => applyDirectTeleport(dest),
+    onSystemMessage: (text) => appendChatLog({ text, isSystem: true }),
+  });
+
+  hudOnlineEl?.addEventListener('click', () => {
+    if (!localPlayer || fishing.isFishing()) return;
+    pressedKeys.clear();
+    sfx.playUiClick();
+    adminUI.toggleOnline();
+  });
+
+  hudOnlineBtn?.addEventListener('click', () => {
+    if (!localPlayer || fishing.isFishing()) return;
+    pressedKeys.clear();
+    sfx.playUiClick();
+    adminUI.toggleOnline();
+  });
+
+  hudAdminBtn?.addEventListener('click', () => {
+    if (!localPlayer || fishing.isFishing()) return;
+    pressedKeys.clear();
+    sfx.playUiClick();
+    adminUI.toggleAdmin();
   });
 
   // Render Color Swatches across Register, Guest, and Resume pickers
@@ -602,7 +789,10 @@ function initGame() {
     const lv = user.save?.quests?.level || 1;
     const coins = user.save?.fishing?.coins || 0;
     const caught = user.save?.fishing?.totalCaught || 0;
-    if (resumeUsernameTag) resumeUsernameTag.textContent = `@${user.username}`;
+    if (resumeUsernameTag) {
+      resumeUsernameTag.textContent =
+        user.role === 'admin' ? `@${user.username} • 👑 ADMIN` : `@${user.username}`;
+    }
     if (resumeWelcomeTitle) resumeWelcomeTitle.textContent = `Selamat datang kembali, ${user.nickname}!`;
     if (resumeStatsLine) resumeStatsLine.textContent = `Lv.${lv} • ${coins} Koin • ${caught} Ikan Tertangkap`;
     if (resumeErrorEl) resumeErrorEl.textContent = '';
@@ -690,12 +880,22 @@ function initGame() {
       arcadeGame.setAccountScope(null, null);
     }
 
-    const selfData = await network.joinGame({ nickname, color });
+    const selfData = await network.joinGame({
+      nickname,
+      color,
+      token: accountUser ? auth.getToken() : null,
+    });
 
     currentRoom = selfData.room || 'outdoor';
+    const verifiedRole = selfData.role === 'admin' ? 'admin' : 'player';
+    if (accountUser) accountUser.role = verifiedRole;
+
     localPlayer = {
       id: selfData.id,
       nickname: selfData.nickname,
+      username: selfData.username || accountUser?.username || null,
+      role: verifiedRole,
+      muted: Boolean(selfData.muted),
       color: selfData.color,
       room: currentRoom,
       x: selfData.x,
@@ -716,6 +916,7 @@ function initGame() {
     if (hudLogoutBtn) {
       hudLogoutBtn.textContent = accountUser ? 'Keluar' : 'Ganti';
     }
+    syncAdminHudVisibility();
     drawHudAvatar(localPlayer.color);
     updateOnlineCounter();
     renderer.snapCameraTo(getSpace(currentRoom), localPlayer);
@@ -734,10 +935,57 @@ function initGame() {
         : `Selamat datang, ${localPlayer.nickname} (Mode Tamu)! Buat akun kapan saja untuk menyimpan progres cloud.`,
       isSystem: true,
     });
+    if (localPlayer.role === 'admin') {
+      appendChatLog({
+        text: '👑 Mode ADMIN aktif! Tekan [P] atau klik tombol "👑 Admin" untuk membuka Panel Kontrol Admin, dan [O] untuk melihat daftar pemain online.',
+        isAnnouncement: true,
+      });
+    }
 
     if (accountUser) {
       scheduleAccountSave();
     }
+  }
+
+  function resetJoinButtons() {
+    if (loginBtn) {
+      loginBtn.disabled = false;
+      loginBtn.textContent = 'Masuk & Main';
+    }
+    if (regBtn) {
+      regBtn.disabled = false;
+      regBtn.textContent = 'Buat Akun & Masuk';
+    }
+    if (joinBtn) {
+      joinBtn.disabled = false;
+      joinBtn.textContent = 'Masuk sebagai Tamu';
+    }
+    if (resumePlayBtn) {
+      resumePlayBtn.disabled = false;
+      resumePlayBtn.textContent = 'Lanjutkan Bermain';
+    }
+  }
+
+  function handleForcedKickReturn(reason) {
+    pressedKeys.clear();
+    fishing.cancel(true);
+    closeAllModals();
+    closeChatInput(false);
+
+    localPlayer = null;
+    currentRoom = 'outdoor';
+    speedBoostUntil = 0;
+    syncAdminHudVisibility();
+
+    hudEl.classList.add('hidden');
+    joinScreen.classList.remove('hidden');
+    showResumePanel(null);
+    setActiveAuthTab('login');
+    resetJoinButtons();
+
+    const msg = reason || 'Anda dikeluarkan dari Kota Eldoria oleh Admin.';
+    if (loginErrorEl) loginErrorEl.textContent = `⚠️ ${msg}`;
+    if (joinErrorEl) joinErrorEl.textContent = `⚠️ ${msg}`;
   }
 
   // Unified Clean Logout / Switch Account Flow
@@ -755,29 +1003,13 @@ function initGame() {
     localPlayer = null;
     currentRoom = 'outdoor';
     speedBoostUntil = 0;
+    syncAdminHudVisibility();
 
     hudEl.classList.add('hidden');
     joinScreen.classList.remove('hidden');
     showResumePanel(null);
     setActiveAuthTab('login');
-
-    // Re-enable all submit buttons cleanly
-    if (loginBtn) {
-      loginBtn.disabled = false;
-      loginBtn.textContent = 'Masuk & Main';
-    }
-    if (regBtn) {
-      regBtn.disabled = false;
-      regBtn.textContent = 'Buat Akun & Masuk';
-    }
-    if (joinBtn) {
-      joinBtn.disabled = false;
-      joinBtn.textContent = 'Masuk sebagai Tamu';
-    }
-    if (resumePlayBtn) {
-      resumePlayBtn.disabled = false;
-      resumePlayBtn.textContent = 'Lanjutkan Bermain';
-    }
+    resetJoinButtons();
   }
 
   hudLogoutBtn?.addEventListener('click', () => {
@@ -916,6 +1148,9 @@ function initGame() {
         baits: cfg.baits,
         fishCatalog: cfg.fishCatalog,
       });
+      if (cfg.worldEnv && cfg.worldEnv.version > 0) {
+        applyServerWorldEnv(cfg.worldEnv);
+      }
     })
     .catch((err) => {
       console.warn('[Init] Menggunakan konfigurasi default:', err);
@@ -1039,12 +1274,23 @@ function initGame() {
       return;
     }
 
-    if (fishing.isBagOpen || fishing.isLeaderboardOpen || quests.isModalOpen) {
+    if (
+      fishing.isBagOpen ||
+      fishing.isLeaderboardOpen ||
+      quests.isModalOpen ||
+      adminUI?.isOnlineOpen ||
+      adminUI?.isAdminOpen
+    ) {
+      const tag = document.activeElement?.tagName;
+      const typingInField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
       if (e.key === 'Escape') {
         e.preventDefault();
         closeAllModals();
         return;
       }
+      if (typingInField) return;
+
       if ((e.key === 'i' || e.key === 'I') && fishing.isBagOpen) {
         e.preventDefault();
         fishing.closeBag();
@@ -1058,6 +1304,16 @@ function initGame() {
       if ((e.key === 'l' || e.key === 'L') && fishing.isLeaderboardOpen) {
         e.preventDefault();
         fishing.closeLeaderboard();
+        return;
+      }
+      if ((e.key === 'o' || e.key === 'O') && adminUI?.isOnlineOpen) {
+        e.preventDefault();
+        adminUI.closeOnline();
+        return;
+      }
+      if ((e.key === 'p' || e.key === 'P') && adminUI?.isAdminOpen) {
+        e.preventDefault();
+        adminUI.closeAdmin();
         return;
       }
       return;
@@ -1104,6 +1360,22 @@ function initGame() {
       pressedKeys.clear();
       sfx.playUiClick();
       fishing.toggleLeaderboard();
+      return;
+    }
+
+    if (e.key === 'o' || e.key === 'O') {
+      e.preventDefault();
+      pressedKeys.clear();
+      sfx.playUiClick();
+      adminUI?.toggleOnline();
+      return;
+    }
+
+    if ((e.key === 'p' || e.key === 'P') && (localPlayer?.role === 'admin' || auth.isAdmin())) {
+      e.preventDefault();
+      pressedKeys.clear();
+      sfx.playUiClick();
+      adminUI?.toggleAdmin();
       return;
     }
 

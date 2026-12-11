@@ -424,10 +424,32 @@ export class WorldRenderer {
       this.drawNameplate(ctx, npc.x, npc.y - 54, npc.name, npc.role, npc.accentColor, true);
     }
     for (const rp of remotePlayers) {
-      this.drawNameplate(ctx, rp.x, rp.y - 52, rp.nickname, null, rp.color, false);
+      const rpIsAdmin = rp.role === 'admin';
+      this.drawNameplate(
+        ctx,
+        rp.x,
+        rp.y - 52,
+        rpIsAdmin ? `👑 ${rp.nickname}` : rp.nickname,
+        rpIsAdmin ? 'ADMIN' : null,
+        rp.color,
+        false,
+        false,
+        rpIsAdmin
+      );
     }
     if (localPlayer) {
-      this.drawNameplate(ctx, localPlayer.x, localPlayer.y - 52, localPlayer.nickname, null, localPlayer.color, false, true);
+      const selfIsAdmin = localPlayer.role === 'admin';
+      this.drawNameplate(
+        ctx,
+        localPlayer.x,
+        localPlayer.y - 52,
+        selfIsAdmin ? `👑 ${localPlayer.nickname}` : localPlayer.nickname,
+        selfIsAdmin ? 'ADMIN' : null,
+        localPlayer.color,
+        false,
+        true,
+        selfIsAdmin
+      );
     }
 
     // 7. Synced Pixel Emotes above characters
@@ -667,7 +689,7 @@ export class WorldRenderer {
     ctx.drawImage(img, drawX, drawY);
   }
 
-  drawNameplate(ctx, x, y, name, subtitle, accentColor, isNpc, isLocal = false) {
+  drawNameplate(ctx, x, y, name, subtitle, accentColor, isNpc, isLocal = false, isAdmin = false) {
     ctx.save();
     ctx.font = 'bold 12px "Courier New", Consolas, monospace';
     const nameWidth = ctx.measureText(name).width;
@@ -683,10 +705,20 @@ export class WorldRenderer {
     const bx = Math.round(x - boxW / 2);
     const by = Math.round(y - boxH);
 
-    ctx.fillStyle = isNpc ? 'rgba(19, 23, 30, 0.86)' : 'rgba(13, 18, 26, 0.78)';
+    ctx.fillStyle = isAdmin
+      ? 'rgba(38, 29, 10, 0.9)'
+      : isNpc
+        ? 'rgba(19, 23, 30, 0.86)'
+        : 'rgba(13, 18, 26, 0.78)';
     ctx.fillRect(bx, by, boxW, boxH);
-    ctx.strokeStyle = isLocal ? '#f2cf72' : isNpc ? accentColor || '#d9b26f' : 'rgba(210, 220, 235, 0.35)';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = isAdmin
+      ? '#f5c84c'
+      : isLocal
+        ? '#f2cf72'
+        : isNpc
+          ? accentColor || '#d9b26f'
+          : 'rgba(210, 220, 235, 0.35)';
+    ctx.lineWidth = isAdmin ? 1.5 : 1;
     ctx.strokeRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1);
 
     if (!isNpc) {
@@ -697,12 +729,12 @@ export class WorldRenderer {
     ctx.font = 'bold 12px "Courier New", Consolas, monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillStyle = isNpc ? '#f9e3a8' : '#f5f2e8';
+    ctx.fillStyle = isAdmin ? '#ffe896' : isNpc ? '#f9e3a8' : '#f5f2e8';
     ctx.fillText(name, Math.round(x + (isNpc ? 0 : 5)), by + 3);
 
     if (subtitle) {
       ctx.font = '10px "Courier New", Consolas, monospace';
-      ctx.fillStyle = '#bcc6d4';
+      ctx.fillStyle = isAdmin ? '#f5c84c' : '#bcc6d4';
       ctx.fillText(subtitle, Math.round(x), by + 16);
     }
     ctx.restore();

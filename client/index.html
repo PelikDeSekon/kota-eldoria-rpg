@@ -192,6 +192,7 @@
         <span><kbd>F</kbd> Mancing RNG</span>
         <span><kbd>I</kbd> Tas &amp; Fishdex</span>
         <span><kbd>Q</kbd> Misi</span>
+        <span><kbd>O</kbd> Online</span>
         <span><kbd>1-6</kbd> Emote</span>
       </footer>
     </div>
@@ -199,6 +200,12 @@
 
   <!-- Minimalist Dark-Mode Translucent Retro RPG HUD -->
   <div id="hud" class="hud hidden" aria-live="polite">
+    <!-- Global Admin Broadcast Banner -->
+    <div id="admin-broadcast-banner" class="admin-broadcast-banner hidden" role="status" aria-live="assertive">
+      <span class="broadcast-badge">👑 PENGUMUMAN ADMIN</span>
+      <span id="admin-broadcast-text" class="broadcast-text"></span>
+    </div>
+
     <!-- Top-Left Player Status, Level/XP, Coins, Rod, Toolbar & Active Quest -->
     <div class="hud-top-left-stack">
       <aside class="hud-panel hud-status">
@@ -209,8 +216,16 @@
           <div class="hud-name-row">
             <span id="hud-player-name" class="hud-player-name">Warga</span>
             <span id="hud-account-tag" class="hud-account-tag">Tamu</span>
+            <span id="hud-admin-badge" class="hud-admin-badge hidden">👑 ADMIN</span>
             <span id="hud-level-badge" class="hud-level-pill">Lv.1</span>
-            <span id="hud-online-count" class="hud-online-pill">1 Online</span>
+            <button
+              id="hud-online-count"
+              type="button"
+              class="hud-online-pill hud-online-btn"
+              title="Klik untuk melihat siapa saja yang sedang online [O]"
+            >
+              1 Online ▾
+            </button>
             <span id="hud-coins" class="hud-coins-pill">0 Koin</span>
           </div>
           <div class="hud-xp-bar" title="Progres XP Level">
@@ -229,6 +244,8 @@
             <button id="hud-bag-btn" type="button" class="hud-mini-btn">Tas (0) [I]</button>
             <button id="hud-quest-btn" type="button" class="hud-mini-btn">Misi [Q]</button>
             <button id="hud-leaderboard-btn" type="button" class="hud-mini-btn">Skor [L]</button>
+            <button id="hud-online-btn" type="button" class="hud-mini-btn hud-online-mini-btn">Online [O]</button>
+            <button id="hud-admin-btn" type="button" class="hud-mini-btn hud-admin-btn hidden" title="Buka Panel Admin [P]">👑 Admin [P]</button>
             <button id="hud-mute-btn" type="button" class="hud-mini-btn hud-icon-btn" title="Efek Suara">🔊</button>
             <button id="hud-logout-btn" type="button" class="hud-mini-btn hud-logout-btn" title="Keluar / Ganti Akun">Keluar</button>
           </div>
@@ -501,6 +518,132 @@
         </div>
         <canvas id="arcade-canvas" width="380" height="240" class="arcade-canvas"></canvas>
         <button id="arcade-start-btn" type="button" class="btn-primary">Mulai Main!</button>
+      </div>
+    </section>
+
+    <!-- Live Online Players Roster Modal [O] (Accessible by ALL players, with inline Admin controls for Admins) -->
+    <section id="online-modal" class="bag-overlay hidden" role="dialog" aria-label="Daftar Pemain Online">
+      <div class="hud-panel bag-card modal-online">
+        <header class="bag-header">
+          <div>
+            <h2 class="bag-title">PEMAIN ONLINE DI KOTA ELDORIA</h2>
+            <p id="online-modal-summary" class="bag-subtitle">Memuat daftar pemain aktif...</p>
+          </div>
+          <div class="modal-head-actions">
+            <button id="online-refresh-btn" type="button" class="hud-mini-btn">🔄 Segarkan</button>
+            <button id="online-close-btn" type="button" class="npc-close-btn">× Esc</button>
+          </div>
+        </header>
+        <div id="online-players-list" class="online-list"></div>
+      </div>
+    </section>
+
+    <!-- Authoritative Admin Control Center Modal [P] (Visible & active for Admin role only) -->
+    <section id="admin-modal" class="bag-overlay hidden" role="dialog" aria-label="Panel Kontrol Admin">
+      <div class="hud-panel bag-card modal-admin">
+        <header class="bag-header">
+          <div>
+            <h2 class="bag-title admin-gold-title">👑 PANEL KONTROL ADMIN</h2>
+            <p id="admin-modal-summary" class="bag-subtitle">Hak akses khusus pengelola Kota Eldoria.</p>
+          </div>
+          <div class="modal-head-actions">
+            <button id="admin-refresh-btn" type="button" class="hud-mini-btn">🔄 Segarkan</button>
+            <button id="admin-close-btn" type="button" class="npc-close-btn">× Esc</button>
+          </div>
+        </header>
+
+        <div class="admin-tabs" role="tablist">
+          <button id="admin-tab-btn-players" type="button" class="bag-tab active" data-admin-tab="players">Pemain Online</button>
+          <button id="admin-tab-btn-world" type="button" class="bag-tab" data-admin-tab="world">Pengumuman &amp; Dunia</button>
+          <button id="admin-tab-btn-rewards" type="button" class="bag-tab" data-admin-tab="rewards">Hadiah &amp; Ekonomi</button>
+          <button id="admin-tab-btn-accounts" type="button" class="bag-tab" data-admin-tab="accounts">Kelola Akun &amp; Role</button>
+        </div>
+
+        <div id="admin-status-msg" class="admin-status-msg hidden" role="status"></div>
+
+        <!-- Admin Tab 1: Online Players & Moderation -->
+        <div id="admin-pane-players" class="admin-pane">
+          <div id="admin-players-list" class="online-list"></div>
+        </div>
+
+        <!-- Admin Tab 2: Broadcast, Global Weather/Time & Instant Teleport -->
+        <div id="admin-pane-world" class="admin-pane hidden">
+          <div class="bag-section">
+            <div class="bag-section-head"><span>📢 BROADCAST PENGUMUMAN GLOBAL</span></div>
+            <form id="admin-broadcast-form" class="admin-inline-form">
+              <input
+                id="admin-broadcast-input"
+                type="text"
+                maxlength="140"
+                placeholder="Ketik pengumuman resmi untuk seluruh warga kota..."
+                required
+              />
+              <button type="submit" class="btn-primary admin-submit-btn">Kirim</button>
+            </form>
+          </div>
+
+          <div class="bag-section">
+            <div class="bag-section-head">
+              <span>🌤️ KONTROL WAKTU &amp; CUACA GLOBAL (SEMUA PEMAIN)</span>
+              <span id="admin-world-env-state" class="fishdex-count">Mode: Otomatis</span>
+            </div>
+            <div class="admin-btn-grid">
+              <button type="button" class="admin-action-card" data-world-preset="morning">☀️ Pagi Cerah</button>
+              <button type="button" class="admin-action-card" data-world-preset="sunset">🌅 Senja Emas</button>
+              <button type="button" class="admin-action-card" data-world-preset="night">🌙 Malam Neon</button>
+              <button type="button" class="admin-action-card" data-world-preset="rain_day">🌧️ Hujan Siang</button>
+              <button type="button" class="admin-action-card" data-world-preset="rain_night">⛈️ Hujan Malam (+RNG)</button>
+              <button type="button" class="admin-action-card admin-card-muted" data-world-preset="auto">🔄 Siklus Otomatis</button>
+            </div>
+          </div>
+
+          <div class="bag-section">
+            <div class="bag-section-head"><span>⚡ TELEPORT INSTAN ADMIN KE LOKASI</span></div>
+            <div class="admin-btn-grid">
+              <button type="button" class="admin-action-card" data-tp-preset="square">🏛️ Alun-Alun Kota</button>
+              <button type="button" class="admin-action-card" data-tp-preset="pier">⚓ Dermaga Pelabuhan</button>
+              <button type="button" class="admin-action-card" data-tp-preset="cafe">☕ Kafe Kopi Senja</button>
+              <button type="button" class="admin-action-card" data-tp-preset="cityhall">🏛️ Balai Kota</button>
+              <button type="button" class="admin-action-card" data-tp-preset="mart">🏪 Mart 24 &amp; Pancing</button>
+              <button type="button" class="admin-action-card" data-tp-preset="apartment">🏢 Apartemen</button>
+              <button type="button" class="admin-action-card" data-tp-preset="arcade">🕹️ Pixel Zone Arcade</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Admin Tab 3: Rewards & Economy -->
+        <div id="admin-pane-rewards" class="admin-pane hidden">
+          <div class="bag-section">
+            <div class="bag-section-head"><span>🎁 BERI HADIAH KOIN &amp; XP</span></div>
+            <form id="admin-grant-form" class="admin-grant-form">
+              <div class="form-group">
+                <label for="admin-grant-target" class="form-label">Target Pemain Online / Username Akun</label>
+                <select id="admin-grant-target" class="admin-select"></select>
+              </div>
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="admin-grant-coins" class="form-label">Jumlah Koin</label>
+                  <input id="admin-grant-coins" type="number" min="0" max="100000" value="500" />
+                </div>
+                <div class="form-group">
+                  <label for="admin-grant-xp" class="form-label">Jumlah XP</label>
+                  <input id="admin-grant-xp" type="number" min="0" max="50000" value="100" />
+                </div>
+              </div>
+              <div class="admin-quick-chips">
+                <button type="button" class="hud-mini-btn" data-grant-quick="100:0">+100 Koin</button>
+                <button type="button" class="hud-mini-btn" data-grant-quick="500:100">+500 Koin &amp; 100 XP</button>
+                <button type="button" class="hud-mini-btn" data-grant-quick="2000:500">+2000 Koin &amp; 500 XP</button>
+              </div>
+              <button type="submit" class="btn-primary">🎁 Kirim Hadiah Sekarang</button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Admin Tab 4: Registered Accounts & Roles -->
+        <div id="admin-pane-accounts" class="admin-pane hidden">
+          <div id="admin-accounts-list" class="online-list"></div>
+        </div>
       </div>
     </section>
   </div>

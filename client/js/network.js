@@ -30,6 +30,9 @@ export class NetworkClient {
     this.lastChatSeq = 0;
     this.seenChatIds = new Set();
     this.httpPollInFlight = false;
+    this.authToken = null;
+    this.lastWorldEnvVersion = 0;
+    this.unloadRegistered = false;
   }
 
   connect() {
@@ -87,6 +90,13 @@ export class NetworkClient {
       if (Array.isArray(data?.players)) {
         this.syncPlayerList(data.players, false);
       }
+      if (data?.worldEnv) {
+        this.handleWorldEnv(data.worldEnv);
+      }
+    });
+
+    this.socket.on('world:env', (env) => {
+      this.handleWorldEnv(env);
     });
 
     this.socket.on('player:joined', (player) => {
@@ -94,6 +104,22 @@ export class NetworkClient {
       this.upsertRemotePlayer(player, true);
       this.callbacks.onSystemMessage?.(`${player.nickname} memasuki Kota Eldoria.`);
       this.callbacks.onPlayersChanged?.();
+    });
+
+    this.socket.on('player:updated', (player) => {
+      if (!player) return;
+      if (player.id === this.selfId) {
+        this.callbacks.onSelfUpdated?.(player);
+        return;
+      }
+      const remote = this.remotePlayers.get(player.id);
+      if (remote) {
+        remote.role = player.role || remote.role;
+        remote.muted = Boolean(player.muted);
+        remote.username = player.username ?? remote.username;
+        remote.nickname = player.nickname || remote.nickname;
+        this.callbacks.onPlayersChanged?.();
+      }
     });
 
     this.socket.on('player:moved', (update) => {
@@ -132,6 +158,26 @@ export class NetworkClient {
     this.socket.on('chat:message', (msg) => {
       this.handleIncomingChat(msg);
     });
+
+    this.socket.on('admin:directive', (directive) => {
+      if (directive) this.callbacks.onAdminDirective?.(directive);
+    });
+
+    this.socket.on('admin:kicked', (payload) => {
+      if (!this.joined) return;
+      this.joined = false;
+      this.selfId = null;
+      this.remotePlayers.clear();
+      this.callbacks.onKicked?.(payload?.reason || 'Anda dikeluarkan dari kota oleh Admin.');
+    });
+  }
+
+  handleWorldEnv(env) {
+    if (!env || typeof env !== 'object') return;
+    const version = Number(env.version || 0);
+    if (version <= 0 || version === this.lastWorldEnvVersion) return;
+    this.lastWorldEnvVersion = version;
+    this.callbacks.onWorldEnvUpdate?.(env);
   }
 
   handleIncomingChat(msg) {
@@ -143,6 +189,11 @@ export class NetworkClient {
         const first = this.seenChatIds.values().next().value;
         this.seenChatIds.delete(first);
       }
+    }
+
+    if (msg.isAdminBroadcast) {
+      this.callbacks.onAdminBroadcast?.(msg);
+      return;
     }
 
     if (msg.isAnnouncement) {
@@ -189,7 +240,7 @@ export class NetworkClient {
     });
   }
 
-  joinViaSocket({ nickname, color }, timeoutMs = 3500) {
+  joinViaSocket({ nickname, color, token = null }, timeoutMs = 3500) {
     return new Promise((resolve, reject) => {
       if (!this.socket?.connected) {
         reject(new Error('Socket belum terhubung'));
@@ -203,18 +254,20 @@ export class NetworkClient {
         reject(new Error('Timeout Socket.io saat masuk ke dunia'));
       }, timeoutMs);
 
-      this.socket.emit('player:join', { nickname, color }, (response) => {
+      this.socket.emit('player:join', { nickname, color, token }, (response) => {
         if (finished) return;
         finished = true;
         window.clearTimeout(timer);
         if (!response?.ok || !response.self) {
-          reject(new Error('Gagal bergabung melalui Socket.io.'));
+          reject(new Error(response?.error || 'Gagal bergabung melalui Socket.io.'));
           return;
         }
         this.mode = 'socket';
         this.selfId = response.self.id;
+        this.authToken = token || null;
         this.joined = true;
         this.syncPlayerList(response.players || [], false);
+        if (response.worldEnv) this.handleWorldEnv(response.worldEnv);
         this.callbacks.onConnectionChange?.(true, 'socket');
         this.callbacks.onPlayersChanged?.();
         resolve(response.self);
@@ -222,15 +275,18 @@ export class NetworkClient {
     });
   }
 
-  async joinViaHttp({ nickname, color }) {
+  async joinViaHttp({ nickname, color, token = null }) {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 6000);
 
     try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
       const resp = await fetch('./api/mp/join', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nickname, color }),
+        headers,
+        credentials: 'same-origin',
+        body: JSON.stringify({ nickname, color, token }),
         signal: controller.signal,
       });
 
@@ -239,7 +295,7 @@ export class NetworkClient {
       }
       const data = await resp.json();
       if (!data?.ok || !data.self) {
-        throw new Error('Respons server tidak valid.');
+        throw new Error(data?.error || 'Respons server tidak valid.');
       }
 
       if (this.socket) {
@@ -253,11 +309,15 @@ export class NetworkClient {
 
       this.mode = 'http';
       this.selfId = data.self.id;
+      this.authToken = token || null;
       this.selfProfile = { nickname: data.self.nickname, color: data.self.color };
       this.joined = true;
       this.lastChatSeq = Number(data.chatSeq || 0);
       if (Array.isArray(data.npcs)) {
         this.callbacks.onNpcsLoaded?.(data.npcs);
+      }
+      if (data.worldEnv) {
+        this.handleWorldEnv(data.worldEnv);
       }
       this.syncPlayerList(data.players || [], false);
       this.callbacks.onConnectionChange?.(true, 'http');
@@ -271,28 +331,30 @@ export class NetworkClient {
     }
   }
 
-  async joinGame({ nickname, color }) {
+  async joinGame({ nickname, color, token = null }) {
+    this.authToken = token || null;
     if (!this.socket && this.mode !== 'http') {
       this.connect();
     }
     const socketReady = await this.waitForSocketConnect(2200);
     if (socketReady) {
       try {
-        return await this.joinViaSocket({ nickname, color }, 3500);
+        return await this.joinViaSocket({ nickname, color, token }, 3500);
       } catch (err) {
         console.warn('[Network] Socket.io join fallback to HTTP:', err?.message || err);
       }
     }
-    return this.joinViaHttp({ nickname, color });
+    return this.joinViaHttp({ nickname, color, token });
   }
 
   async leaveGame() {
-    if (!this.joined) return;
+    if (!this.joined && !this.selfId) return;
     const prevId = this.selfId;
     const prevMode = this.mode;
     this.joined = false;
     this.selfId = null;
     this.selfProfile = null;
+    this.authToken = null;
     this.remotePlayers.clear();
 
     if (this.httpPollTimer) {
@@ -305,6 +367,7 @@ export class NetworkClient {
         await fetch('./api/mp/leave', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          keepalive: true,
           body: JSON.stringify({ id: prevId }),
         });
       } catch {
@@ -336,6 +399,17 @@ export class NetworkClient {
         const resp = await fetch(`./api/mp/state?${qs.toString()}`);
         if (!resp.ok) return;
         const data = await resp.json();
+
+        if (data?.kicked) {
+          this.joined = false;
+          this.selfId = null;
+          this.remotePlayers.clear();
+          window.clearInterval(this.httpPollTimer);
+          this.httpPollTimer = null;
+          this.callbacks.onKicked?.(data.kicked.reason || 'Anda dikeluarkan dari kota oleh Admin.');
+          return;
+        }
+
         if (Array.isArray(data?.players)) {
           this.syncPlayerList(data.players, true);
         }
@@ -347,6 +421,14 @@ export class NetworkClient {
         if (typeof data?.chatSeq === 'number') {
           this.lastChatSeq = Math.max(this.lastChatSeq, data.chatSeq);
         }
+        if (Array.isArray(data?.directives)) {
+          for (const dir of data.directives) {
+            this.callbacks.onAdminDirective?.(dir);
+          }
+        }
+        if (data?.worldEnv) {
+          this.handleWorldEnv(data.worldEnv);
+        }
       } catch {
         // retry gracefully
       } finally {
@@ -356,6 +438,8 @@ export class NetworkClient {
   }
 
   registerHttpUnloadCleanup() {
+    if (this.unloadRegistered) return;
+    this.unloadRegistered = true;
     const leaveBeacon = () => {
       if (!this.joined || !this.selfId || this.mode !== 'http') return;
       const body = JSON.stringify({ id: this.selfId });
@@ -370,7 +454,11 @@ export class NetworkClient {
   syncPlayerList(list, notifyJoinLeave = false) {
     const activeIds = new Set();
     for (const p of list) {
-      if (!p || p.id === this.selfId) continue;
+      if (!p) continue;
+      if (p.id === this.selfId) {
+        this.callbacks.onSelfUpdated?.(p);
+        continue;
+      }
       activeIds.add(p.id);
       const existed = this.remotePlayers.has(p.id);
       this.upsertRemotePlayer(p, !existed);
@@ -404,12 +492,20 @@ export class NetworkClient {
       existing.moving = Boolean(p.moving);
       existing.fishing = p.fishing ?? null;
       existing.emote = p.emote ?? null;
+      existing.username = p.username ?? existing.username ?? null;
+      existing.role = p.role || existing.role || 'player';
+      existing.muted = Boolean(p.muted);
+      existing.transport = p.transport || existing.transport || 'socket';
       existing.lastUpdateAt = performance.now();
       return;
     }
     this.remotePlayers.set(p.id, {
       id: p.id,
       nickname: p.nickname,
+      username: p.username || null,
+      role: p.role || 'player',
+      muted: Boolean(p.muted),
+      transport: p.transport || 'socket',
       color: p.color,
       room: nextRoom,
       x: p.x,
@@ -473,13 +569,17 @@ export class NetworkClient {
     if (this.mode === 'socket' && this.socket?.connected) {
       this.socket.emit('player:move', payload);
     } else if (this.mode === 'http' && this.selfId) {
+      const headers = { 'Content-Type': 'application/json' };
+      if (this.authToken) headers.Authorization = `Bearer ${this.authToken}`;
       fetch('./api/mp/move', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
+        credentials: 'same-origin',
         body: JSON.stringify({
           id: this.selfId,
           nickname: this.selfProfile?.nickname || player.nickname,
           color: this.selfProfile?.color || player.color,
+          token: this.authToken,
           ...payload,
         }),
       }).catch(() => {});
@@ -494,19 +594,28 @@ export class NetworkClient {
     if (this.mode === 'socket' && this.socket?.connected) {
       this.socket.emit('chat:send', { text: trimmed });
     } else if (this.mode === 'http' && this.selfId) {
+      const headers = { 'Content-Type': 'application/json' };
+      if (this.authToken) headers.Authorization = `Bearer ${this.authToken}`;
       fetch('./api/mp/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
+        credentials: 'same-origin',
         body: JSON.stringify({
           id: this.selfId,
           nickname: this.selfProfile?.nickname,
           color: this.selfProfile?.color,
+          token: this.authToken,
           text: trimmed,
         }),
       })
-        .then((r) => (r.ok ? r.json() : null))
+        .then((r) => r.json().catch(() => null))
         .then((data) => {
-          if (data?.message) {
+          if (data?.muted) {
+            this.callbacks.onAdminDirective?.({
+              type: 'muted_reject',
+              message: data.error || 'Anda sedang di-mute oleh Admin.',
+            });
+          } else if (data?.message) {
             this.handleIncomingChat(data.message);
           }
         })

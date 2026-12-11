@@ -35,6 +35,22 @@ const AUTH_SECRET =
 
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
 
+// Primary Admin usernames: always includes "admin", plus any comma-separated ADMIN_USERNAMES env var
+const PRIMARY_ADMIN_USERNAMES = new Set(
+  ['admin', ...String(process.env.ADMIN_USERNAMES || '').split(',')]
+    .map((u) => u.trim().toLowerCase())
+    .filter(Boolean)
+);
+
+export function isPrimaryAdminUsername(username) {
+  return PRIMARY_ADMIN_USERNAMES.has(normalizeUsername(username));
+}
+
+export function resolveEffectiveRole(username, storedRole = 'player') {
+  if (isPrimaryAdminUsername(username)) return 'admin';
+  return storedRole === 'admin' ? 'admin' : 'player';
+}
+
 // In-memory cache synced with disk / KV
 let usersCache = null;
 
@@ -201,10 +217,12 @@ function base64UrlDecode(str) {
 }
 
 export function signSessionToken(user) {
+  const role = resolveEffectiveRole(user.username, user.role);
   const payload = {
     u: user.username,
     n: user.nickname,
     c: user.color,
+    r: role,
     exp: Date.now() + TOKEN_TTL_MS,
   };
   const body = base64UrlEncode(JSON.stringify(payload));
@@ -247,10 +265,15 @@ export function verifySessionToken(token) {
 }
 
 export function toPublicAccount(record) {
+  const role = resolveEffectiveRole(record.username, record.role);
   return {
     username: record.username,
     nickname: record.nickname,
     color: record.color,
+    role,
+    isPrimaryAdmin: isPrimaryAdminUsername(record.username),
+    banned: Boolean(record.banned),
+    banReason: record.banReason || '',
     createdAt: record.createdAt,
     save: record.save || defaultSaveData(),
   };
@@ -300,10 +323,14 @@ export async function registerAccount({ username, password, nickname, color }) {
     throw new Error(`Username "@${uCheck.username}" sudah terdaftar. Silakan login atau pilih username lain.`);
   }
 
+  const role = resolveEffectiveRole(uCheck.username, 'player');
   const record = {
     username: uCheck.username,
     nickname: sanitizeNickname(nickname || uCheck.username),
     color: sanitizeColor(color),
+    role,
+    banned: false,
+    banReason: '',
     passwordHash: hashPassword(pCheck.password),
     createdAt: Date.now(),
     updatedAt: Date.now(),
@@ -327,6 +354,18 @@ export async function loginAccount({ username, password }) {
     throw new Error('Username atau password salah.');
   }
 
+  if (record.banned) {
+    const reasonText = record.banReason ? ` Alasan: ${record.banReason}` : '';
+    throw new Error(`Akun "@${record.username}" telah diblokir oleh Admin.${reasonText}`);
+  }
+
+  // Ensure primary admin username always gets synced role
+  const effectiveRole = resolveEffectiveRole(record.username, record.role);
+  if (record.role !== effectiveRole) {
+    record.role = effectiveRole;
+    await writeUser(record.username, record);
+  }
+
   const token = signSessionToken(record);
   return { user: toPublicAccount(record), token };
 }
@@ -337,15 +376,21 @@ export async function getAccountFromToken(token) {
 
   const record = await readUser(payload.u);
   if (record) {
+    if (record.banned) return null;
     return toPublicAccount(record);
   }
 
   // Stateless fallback when an ephemeral serverless instance cold-starts without external KV
   if (IS_VERCEL && !USE_KV) {
+    const role = resolveEffectiveRole(payload.u, payload.r);
     return {
       username: payload.u,
       nickname: sanitizeNickname(payload.n || payload.u),
       color: sanitizeColor(payload.c),
+      role,
+      isPrimaryAdmin: isPrimaryAdminUsername(payload.u),
+      banned: false,
+      banReason: '',
       createdAt: Date.now(),
       save: null, // Client may restore from per-username local backup
     };
@@ -364,6 +409,9 @@ export async function updateAccountProfile(token, { nickname, color, save }) {
         username: payload.u,
         nickname: sanitizeNickname(nickname || payload.n || payload.u),
         color: sanitizeColor(color || payload.c),
+        role: resolveEffectiveRole(payload.u, payload.r),
+        banned: false,
+        banReason: '',
         passwordHash: '',
         createdAt: Date.now(),
         updatedAt: Date.now(),
@@ -374,12 +422,107 @@ export async function updateAccountProfile(token, { nickname, color, save }) {
     }
   }
 
+  if (record.banned) {
+    throw new Error('Akun ini telah diblokir oleh Admin.');
+  }
+
   if (nickname !== undefined) record.nickname = sanitizeNickname(nickname);
   if (color !== undefined) record.color = sanitizeColor(color);
   if (save !== undefined) record.save = sanitizeSavePayload(save);
   record.updatedAt = Date.now();
 
   await writeUser(payload.u, record);
+  return toPublicAccount(record);
+}
+
+// =========================================================================
+// Admin Account Management Helpers
+// =========================================================================
+
+export function listAllAccounts() {
+  const users = loadUsersFromDisk();
+  return Object.values(users)
+    .map((r) => {
+      const role = resolveEffectiveRole(r.username, r.role);
+      return {
+        username: r.username,
+        nickname: r.nickname,
+        color: r.color,
+        role,
+        isPrimaryAdmin: isPrimaryAdminUsername(r.username),
+        banned: Boolean(r.banned),
+        banReason: r.banReason || '',
+        level: r.save?.quests?.level || 1,
+        coins: r.save?.fishing?.coins || 0,
+        totalCaught: r.save?.fishing?.totalCaught || 0,
+        createdAt: r.createdAt || 0,
+        updatedAt: r.updatedAt || 0,
+      };
+    })
+    .sort((a, b) => {
+      if (a.role !== b.role) return a.role === 'admin' ? -1 : 1;
+      return (b.updatedAt || 0) - (a.updatedAt || 0);
+    });
+}
+
+export async function setAccountRole(targetUsername, newRole) {
+  const key = normalizeUsername(targetUsername);
+  if (!key) throw new Error('Username target kosong.');
+  const safeRole = newRole === 'admin' ? 'admin' : 'player';
+
+  if (isPrimaryAdminUsername(key) && safeRole !== 'admin') {
+    throw new Error(`Akun Admin utama "@${key}" tidak bisa diturunkan menjadi Player.`);
+  }
+
+  const record = await readUser(key);
+  if (!record) throw new Error(`Akun "@${key}" tidak ditemukan.`);
+
+  record.role = safeRole;
+  record.updatedAt = Date.now();
+  await writeUser(key, record);
+  return toPublicAccount(record);
+}
+
+export async function setAccountBan(targetUsername, banned, reason = '') {
+  const key = normalizeUsername(targetUsername);
+  if (!key) throw new Error('Username target kosong.');
+
+  const record = await readUser(key);
+  if (!record) throw new Error(`Akun "@${key}" tidak ditemukan.`);
+
+  const targetRole = resolveEffectiveRole(record.username, record.role);
+  if (banned && targetRole === 'admin') {
+    throw new Error('Tidak dapat memblokir akun Admin. Turunkan role-nya terlebih dahulu.');
+  }
+
+  record.banned = Boolean(banned);
+  record.banReason = banned ? String(reason || 'Melanggar aturan Kota Eldoria').trim().slice(0, 100) : '';
+  record.updatedAt = Date.now();
+  await writeUser(key, record);
+  return toPublicAccount(record);
+}
+
+export async function grantAccountRewards(targetUsername, { coins = 0, xp = 0 }) {
+  const key = normalizeUsername(targetUsername);
+  if (!key) return null;
+
+  const record = await readUser(key);
+  if (!record) return null;
+
+  const save = sanitizeSavePayload(record.save);
+  const addCoins = Math.max(0, Math.min(100000, Math.round(Number(coins) || 0)));
+  const addXp = Math.max(0, Math.min(50000, Math.round(Number(xp) || 0)));
+
+  save.fishing.coins = Math.min(9999999, save.fishing.coins + addCoins);
+  save.quests.xp += addXp;
+  while (save.quests.xp >= save.quests.level * 100 && save.quests.level < 99) {
+    save.quests.xp -= save.quests.level * 100;
+    save.quests.level += 1;
+  }
+
+  record.save = save;
+  record.updatedAt = Date.now();
+  await writeUser(key, record);
   return toPublicAccount(record);
 }
 

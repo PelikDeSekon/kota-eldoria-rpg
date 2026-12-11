@@ -40,8 +40,30 @@ const SPAWN_SLOTS = [
 
 const players = new Map();
 const chatHistory = [];
+const pendingDirectives = new Map(); // playerId -> Array<directive>
+const kickedPlayers = new Map(); // playerId -> { reason, at }
+const mutedUsernames = new Set();
+
+const worldEnv = {
+  mode: 'auto', // 'auto' | 'manual'
+  gameMinutes: null,
+  isRaining: false,
+  updatedBy: null,
+  updatedAt: 0,
+  version: 0,
+};
+
 let chatSeq = 0;
 let spawnCounter = 0;
+
+export const ROOM_LABELS = {
+  outdoor: 'Kota Eldoria (Luar)',
+  interior_cafe: 'Kafe Kopi Senja',
+  interior_cityhall: 'Balai Kota Eldoria',
+  interior_mart: 'Mart 24 & Toko Pancing',
+  interior_apartment: 'Apartemen Pelabuhan',
+  interior_arcade: 'Pixel Zone Arcade',
+};
 
 export function sanitizeNickname(raw) {
   const cleaned = String(raw ?? '')
@@ -94,8 +116,11 @@ export function generateHttpPlayerId() {
 }
 
 export function toPublicPlayer(player) {
-  const { transport, lastSeen, ...pub } = player;
-  return pub;
+  const { lastSeen, ...pub } = player;
+  return {
+    ...pub,
+    roomLabel: ROOM_LABELS[player.room] || ROOM_LABELS.outdoor,
+  };
 }
 
 const VALID_EMOTES = new Set(['wave', 'heart', 'laugh', 'fish', 'coffee', 'star']);
@@ -108,7 +133,10 @@ export function sanitizeEmote(raw) {
   return { id: raw.id, expiresAt };
 }
 
-export function createPlayer(playerId, { nickname, color, transport = 'socket' }) {
+export function createPlayer(
+  playerId,
+  { nickname, color, username = null, role = 'player', transport = 'socket' }
+) {
   const slot = SPAWN_SLOTS[spawnCounter % SPAWN_SLOTS.length];
   spawnCounter += 1;
 
@@ -116,9 +144,14 @@ export function createPlayer(playerId, { nickname, color, transport = 'socket' }
   const jitterY = Math.round((Math.random() - 0.5) * 12);
 
   const now = Date.now();
+  const normUser = username ? String(username).trim().toLowerCase() : null;
+  const safeRole = role === 'admin' ? 'admin' : 'player';
+
   const player = {
     id: playerId,
     nickname: sanitizeNickname(nickname),
+    username: normUser,
+    role: safeRole,
     color: sanitizeColor(color),
     room: 'outdoor',
     x: slot.x + jitterX,
@@ -127,6 +160,7 @@ export function createPlayer(playerId, { nickname, color, transport = 'socket' }
     moving: false,
     fishing: null,
     emote: null,
+    muted: Boolean(normUser && mutedUsernames.has(normUser)),
     transport,
     joinedAt: now,
     lastSeen: now,
@@ -140,16 +174,48 @@ export function getPlayer(playerId) {
   return players.get(playerId) ?? null;
 }
 
+export function findPlayersByUsername(username) {
+  const key = String(username || '').trim().toLowerCase();
+  if (!key) return [];
+  const matches = [];
+  for (const p of players.values()) {
+    if (p.username === key) matches.push(p);
+  }
+  return matches;
+}
+
+export function removeDuplicateSessionsForUsername(username, keepId) {
+  const key = String(username || '').trim().toLowerCase();
+  if (!key) return [];
+  const removed = [];
+  for (const [id, p] of Array.from(players.entries())) {
+    if (p.username === key && id !== keepId) {
+      players.delete(id);
+      pendingDirectives.delete(id);
+      removed.push(p);
+    }
+  }
+  return removed;
+}
+
 export function ensurePlayer(playerId, fallback = {}) {
   const existing = players.get(playerId);
   if (existing) return existing;
   if (!playerId) return null;
+  // Do not silently resurrect a player that was explicitly kicked
+  if (kickedPlayers.has(playerId)) return null;
+
   const now = Date.now();
   const room = sanitizeRoom(fallback.room);
   const maxDim = room === 'outdoor' ? WORLD_WIDTH : 960;
+  const normUser = fallback.username ? String(fallback.username).trim().toLowerCase() : null;
+  const safeRole = fallback.role === 'admin' ? 'admin' : 'player';
+
   const player = {
     id: playerId,
     nickname: sanitizeNickname(fallback.nickname),
+    username: normUser,
+    role: safeRole,
     color: sanitizeColor(fallback.color),
     room,
     x: clampCoord(fallback.x, maxDim, 1416),
@@ -158,6 +224,7 @@ export function ensurePlayer(playerId, fallback = {}) {
     moving: Boolean(fallback.moving),
     fishing: sanitizeFishingState(fallback.fishing),
     emote: sanitizeEmote(fallback.emote),
+    muted: Boolean(normUser && mutedUsernames.has(normUser)),
     transport: 'http',
     joinedAt: now,
     lastSeen: now,
@@ -197,10 +264,35 @@ export function updatePlayerMovement(playerId, payload) {
   return player;
 }
 
+export function updatePlayerRole(username, role) {
+  const key = String(username || '').trim().toLowerCase();
+  const safeRole = role === 'admin' ? 'admin' : 'player';
+  const updated = [];
+  for (const p of players.values()) {
+    if (p.username === key) {
+      p.role = safeRole;
+      updated.push(p);
+    }
+  }
+  return updated;
+}
+
+export function setPlayerMuted(playerId, muted) {
+  const player = players.get(playerId);
+  if (!player) return null;
+  player.muted = Boolean(muted);
+  if (player.username) {
+    if (player.muted) mutedUsernames.add(player.username);
+    else mutedUsernames.delete(player.username);
+  }
+  return player;
+}
+
 export function removePlayer(playerId) {
   const player = players.get(playerId);
   if (!player) return null;
   players.delete(playerId);
+  pendingDirectives.delete(playerId);
   return player;
 }
 
@@ -208,16 +300,85 @@ export function getAllPlayers() {
   return Array.from(players.values()).map(toPublicPlayer);
 }
 
-export function recordChatEvent(player, text, { isAnnouncement = false } = {}) {
+// =========================================================================
+// Admin Directive Queue & Kick Tracking (works for both Socket.io & HTTP)
+// =========================================================================
+
+export function queuePlayerDirective(playerId, directive) {
+  if (!playerId || !directive) return;
+  const list = pendingDirectives.get(playerId) || [];
+  list.push({ ...directive, at: Date.now() });
+  pendingDirectives.set(playerId, list.slice(-20));
+}
+
+export function drainPlayerDirectives(playerId) {
+  const list = pendingDirectives.get(playerId);
+  if (!list || list.length === 0) return [];
+  pendingDirectives.delete(playerId);
+  return list;
+}
+
+export function markPlayerKicked(playerId, reason) {
+  if (!playerId) return;
+  kickedPlayers.set(playerId, {
+    reason: String(reason || 'Anda dikeluarkan dari server oleh Admin.'),
+    at: Date.now(),
+  });
+}
+
+export function consumeKickedReason(playerId) {
+  const entry = kickedPlayers.get(playerId);
+  if (!entry) return null;
+  kickedPlayers.delete(playerId);
+  return entry.reason;
+}
+
+// =========================================================================
+// Global World Environment Sync (Admin Day/Night & Rain Control)
+// =========================================================================
+
+export function getWorldEnv() {
+  return { ...worldEnv };
+}
+
+export function setWorldEnv({ mode, gameMinutes, isRaining, updatedBy }) {
+  if (mode === 'auto' || mode === 'manual') {
+    worldEnv.mode = mode;
+  }
+  if (gameMinutes === null) {
+    worldEnv.gameMinutes = null;
+  } else if (Number.isFinite(Number(gameMinutes))) {
+    worldEnv.gameMinutes = ((Number(gameMinutes) % 1440) + 1440) % 1440;
+  }
+  if (typeof isRaining === 'boolean') {
+    worldEnv.isRaining = isRaining;
+  }
+  worldEnv.updatedBy = updatedBy || 'Admin';
+  worldEnv.updatedAt = Date.now();
+  worldEnv.version += 1;
+  return getWorldEnv();
+}
+
+export function recordChatEvent(
+  player,
+  text,
+  { isAnnouncement = false, isAdminBroadcast = false, senderName = null } = {}
+) {
   chatSeq += 1;
   const event = {
     seq: chatSeq,
     id: `${player?.id || 'sys'}-${Date.now()}-${chatSeq}`,
-    playerId: isAnnouncement ? null : player.id,
-    nickname: isAnnouncement ? 'Sistem' : player.nickname,
-    color: isAnnouncement ? '#f5c84c' : player.color,
+    playerId: isAnnouncement || isAdminBroadcast ? null : player.id,
+    nickname: isAdminBroadcast
+      ? senderName || player?.nickname || 'Admin'
+      : isAnnouncement
+        ? 'Sistem'
+        : player.nickname,
+    role: isAdminBroadcast ? 'admin' : player?.role || 'player',
+    color: isAdminBroadcast ? '#f5c84c' : isAnnouncement ? '#f5c84c' : player.color,
     room: player?.room || 'outdoor',
     isAnnouncement,
+    isAdminBroadcast,
     text,
     timestamp: Date.now(),
   };
@@ -237,13 +398,20 @@ export function getLatestChatSeq() {
   return chatSeq;
 }
 
-export function pruneStaleHttpPlayers(maxIdleMs = 15000) {
+export function pruneStaleHttpPlayers(maxIdleMs = 9000) {
   const now = Date.now();
   const removed = [];
   for (const [id, player] of players.entries()) {
     if (player.transport === 'http' && now - player.lastSeen > maxIdleMs) {
       players.delete(id);
+      pendingDirectives.delete(id);
       removed.push(player);
+    }
+  }
+  // Also purge expired kick markers (> 60s)
+  for (const [id, entry] of kickedPlayers.entries()) {
+    if (now - entry.at > 60000) {
+      kickedPlayers.delete(id);
     }
   }
   return removed;

@@ -21,6 +21,18 @@ export class AuthClient {
     }
   }
 
+  getToken() {
+    return this.token || null;
+  }
+
+  getUser() {
+    return this.user || null;
+  }
+
+  isAdmin() {
+    return this.user?.role === 'admin';
+  }
+
   getAuthHeaders() {
     const headers = { 'Content-Type': 'application/json' };
     if (this.token) {
