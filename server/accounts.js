@@ -35,12 +35,27 @@ const AUTH_SECRET =
 
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
 
-// Primary Admin usernames: always includes "admin", plus any comma-separated ADMIN_USERNAMES env var
+// Primary Admin usernames: always includes "admin" and "admin1", plus any comma-separated ADMIN_USERNAMES env var
 const PRIMARY_ADMIN_USERNAMES = new Set(
-  ['admin', ...String(process.env.ADMIN_USERNAMES || '').split(',')]
+  ['admin', 'admin1', ...String(process.env.ADMIN_USERNAMES || '').split(',')]
     .map((u) => u.trim().toLowerCase())
     .filter(Boolean)
 );
+
+// Pre-seeded Admin accounts (stored as scrypt salt:hash so no plaintext password is kept in source)
+const BUILT_IN_ACCOUNTS = {
+  admin1: {
+    username: 'admin1',
+    nickname: 'Pelik',
+    color: '#d9962b',
+    role: 'admin',
+    banned: false,
+    banReason: '',
+    passwordHash:
+      '880efd66fe1b9b2b0cd2e9236553184d:0adda4eba7e8e66557b63359ba2f74d3d3105c493520f214b8db0af3c60798c0b54bde3dfee45cb0934a9549f16531053e1a7bfd204d53916ce1594b836b4593',
+    createdAt: 1796950000000,
+  },
+};
 
 export function isPrimaryAdminUsername(username) {
   return PRIMARY_ADMIN_USERNAMES.has(normalizeUsername(username));
@@ -74,7 +89,31 @@ function defaultSaveData() {
       visitedRooms: [],
     },
     arcadeHighScore: 0,
+    combat: {
+      equippedItem: 'pickaxe',
+      activeElement: 'fire',
+      oresCollected: 0,
+      dungeonsCleared: {},
+    },
   };
+}
+
+function ensureBuiltInAccounts(users) {
+  let added = false;
+  for (const [key, seed] of Object.entries(BUILT_IN_ACCOUNTS)) {
+    if (!users[key]) {
+      users[key] = {
+        ...seed,
+        updatedAt: seed.createdAt,
+        save: defaultSaveData(),
+      };
+      added = true;
+    } else if (users[key].role !== 'admin') {
+      users[key].role = 'admin';
+      added = true;
+    }
+  }
+  return added;
 }
 
 function loadUsersFromDisk() {
@@ -85,6 +124,9 @@ function loadUsersFromDisk() {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
         usersCache = parsed;
+        if (ensureBuiltInAccounts(usersCache)) {
+          persistUsersToDisk(usersCache);
+        }
         return usersCache;
       }
     }
@@ -92,6 +134,7 @@ function loadUsersFromDisk() {
     console.warn('[Accounts] Failed reading user store, starting fresh:', err?.message || err);
   }
   usersCache = {};
+  ensureBuiltInAccounts(usersCache);
   return usersCache;
 }
 
