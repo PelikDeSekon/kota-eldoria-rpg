@@ -70,13 +70,15 @@ export function xpNeededForLevel(level) {
 }
 
 export class QuestManager {
-  constructor({ onRewardClaimed, onLevelUp, onSystemMessage, sfx }) {
+  constructor({ onRewardClaimed, onLevelUp, onSystemMessage, onStateChanged, sfx }) {
     this.onRewardClaimed = onRewardClaimed;
     this.onLevelUp = onLevelUp;
     this.onSystemMessage = onSystemMessage;
+    this.onStateChanged = onStateChanged;
     this.sfx = sfx;
 
-    this.state = this.loadState();
+    this.storageKey = QUEST_STORAGE_KEY;
+    this.state = this.defaultState();
     this.isModalOpen = false;
 
     // HUD & Modal elements
@@ -95,22 +97,7 @@ export class QuestManager {
     this.updateHud();
   }
 
-  loadState() {
-    try {
-      const raw = window.localStorage.getItem(QUEST_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        return {
-          level: Math.max(1, Number(parsed.level) || 1),
-          xp: Math.max(0, Number(parsed.xp) || 0),
-          progress: parsed.progress || {},
-          claimed: parsed.claimed || {},
-          visitedRooms: Array.isArray(parsed.visitedRooms) ? parsed.visitedRooms : [],
-        };
-      }
-    } catch {
-      // ignore
-    }
+  defaultState() {
     return {
       level: 1,
       xp: 0,
@@ -120,12 +107,47 @@ export class QuestManager {
     };
   }
 
-  saveState() {
+  normalizeState(parsed) {
+    if (!parsed || typeof parsed !== 'object') return this.defaultState();
+    return {
+      level: Math.max(1, Number(parsed.level) || 1),
+      xp: Math.max(0, Number(parsed.xp) || 0),
+      progress: parsed.progress && typeof parsed.progress === 'object' ? { ...parsed.progress } : {},
+      claimed: parsed.claimed && typeof parsed.claimed === 'object' ? { ...parsed.claimed } : {},
+      visitedRooms: Array.isArray(parsed.visitedRooms) ? [...parsed.visitedRooms] : [],
+    };
+  }
+
+  setAccountScope(username, serverData = null) {
+    this.storageKey = username ? `kota_eldoria_quests_u_${username}` : QUEST_STORAGE_KEY;
+    this.state = serverData ? this.normalizeState(serverData) : this.loadState();
+    this.updateHud();
+    if (this.isModalOpen) this.renderModal();
+  }
+
+  exportState() {
+    return this.normalizeState(this.state);
+  }
+
+  loadState() {
     try {
-      window.localStorage.setItem(QUEST_STORAGE_KEY, JSON.stringify(this.state));
+      const raw = window.localStorage.getItem(this.storageKey);
+      if (raw) {
+        return this.normalizeState(JSON.parse(raw));
+      }
     } catch {
       // ignore
     }
+    return this.defaultState();
+  }
+
+  saveState() {
+    try {
+      window.localStorage.setItem(this.storageKey, JSON.stringify(this.state));
+    } catch {
+      // ignore
+    }
+    this.onStateChanged?.();
   }
 
   bindEvents() {

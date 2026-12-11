@@ -24,12 +24,8 @@ export class ArcadeMiniGame {
     this.isOpen = false;
     this.running = false;
     this.rafId = null;
+    this.storageKey = HIGHSCORE_KEY;
     this.highScore = 0;
-    try {
-      this.highScore = Number(window.localStorage.getItem(HIGHSCORE_KEY)) || 0;
-    } catch {
-      this.highScore = 0;
-    }
 
     this.basketX = 180;
     this.basketW = 64;
@@ -41,6 +37,23 @@ export class ArcadeMiniGame {
     this.lastTs = 0;
 
     this.bindEvents();
+  }
+
+  setAccountScope(username, serverHighScore = null) {
+    this.storageKey = username ? `kota_eldoria_arcade_hs_u_${username}` : HIGHSCORE_KEY;
+    if (typeof serverHighScore === 'number' && Number.isFinite(serverHighScore)) {
+      this.highScore = Math.max(0, Math.round(serverHighScore));
+    } else {
+      try {
+        this.highScore = Number(window.localStorage.getItem(this.storageKey)) || 0;
+      } catch {
+        this.highScore = 0;
+      }
+    }
+  }
+
+  getHighScore() {
+    return this.highScore;
   }
 
   bindEvents() {
@@ -200,7 +213,7 @@ export class ArcadeMiniGame {
     if (this.score > this.highScore) {
       this.highScore = this.score;
       try {
-        window.localStorage.setItem(HIGHSCORE_KEY, String(this.highScore));
+        window.localStorage.setItem(this.storageKey, String(this.highScore));
       } catch {
         // ignore
       }

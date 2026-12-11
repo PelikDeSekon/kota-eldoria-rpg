@@ -272,6 +272,9 @@ export class NetworkClient {
   }
 
   async joinGame({ nickname, color }) {
+    if (!this.socket && this.mode !== 'http') {
+      this.connect();
+    }
     const socketReady = await this.waitForSocketConnect(2200);
     if (socketReady) {
       try {
@@ -281,6 +284,43 @@ export class NetworkClient {
       }
     }
     return this.joinViaHttp({ nickname, color });
+  }
+
+  async leaveGame() {
+    if (!this.joined) return;
+    const prevId = this.selfId;
+    const prevMode = this.mode;
+    this.joined = false;
+    this.selfId = null;
+    this.selfProfile = null;
+    this.remotePlayers.clear();
+
+    if (this.httpPollTimer) {
+      window.clearInterval(this.httpPollTimer);
+      this.httpPollTimer = null;
+    }
+
+    if (prevMode === 'http' && prevId) {
+      try {
+        await fetch('./api/mp/leave', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: prevId }),
+        });
+      } catch {
+        // ignore
+      }
+    } else if (this.socket) {
+      try {
+        this.socket.disconnect();
+      } catch {
+        // ignore
+      }
+      this.socket = null;
+      this.mode = 'connecting';
+      this.connect();
+    }
+    this.callbacks.onPlayersChanged?.();
   }
 
   startHttpPolling() {

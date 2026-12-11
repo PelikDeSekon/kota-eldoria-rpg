@@ -18,7 +18,17 @@ const DEFAULT_BAITS = [
 ];
 
 export class FishingController {
-  constructor({ atlas, sfx, getPlayerInfo, getEnvState, onStateChange, onSystemMessage, onFishCaught, onRodUpgraded }) {
+  constructor({
+    atlas,
+    sfx,
+    getPlayerInfo,
+    getEnvState,
+    onStateChange,
+    onSystemMessage,
+    onFishCaught,
+    onRodUpgraded,
+    onProfileChanged,
+  }) {
     this.atlas = atlas;
     this.sfx = sfx;
     this.getPlayerInfo = getPlayerInfo;
@@ -27,7 +37,9 @@ export class FishingController {
     this.onSystemMessage = onSystemMessage;
     this.onFishCaught = onFishCaught;
     this.onRodUpgraded = onRodUpgraded;
+    this.onProfileChanged = onProfileChanged;
 
+    this.storageKey = STORAGE_KEY;
     this.rods = DEFAULT_RODS;
     this.baits = DEFAULT_BAITS;
     this.fishCatalog = [];
@@ -47,10 +59,10 @@ export class FishingController {
       biteMaxDuration: 3.2,
     };
 
-    this.profile = this.loadProfile();
+    this.profile = this.defaultProfile();
     this.streak = 0;
     this.isBagOpen = false;
-    this.bagTab = 'bag'; // 'bag' | 'fishdex'
+    this.bagTab = 'bag';
     this.isLeaderboardOpen = false;
     this.toastTimer = null;
 
@@ -102,25 +114,7 @@ export class FishingController {
     this.updateHud();
   }
 
-  loadProfile() {
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY) || window.localStorage.getItem('kota_eldoria_fishing_v1');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        return {
-          coins: Number(parsed.coins) || 0,
-          rodTier: Number(parsed.rodTier) || 1,
-          selectedBait: parsed.selectedBait || 'none',
-          baitCounts: parsed.baitCounts || { shrimp: 0, neon: 0 },
-          totalCaught: Number(parsed.totalCaught) || 0,
-          bestCatch: parsed.bestCatch || null,
-          inventory: Array.isArray(parsed.inventory) ? parsed.inventory.slice(0, 60) : [],
-          discovered: parsed.discovered || {}, // fishId -> { count, maxKg }
-        };
-      }
-    } catch {
-      // ignore
-    }
+  defaultProfile() {
     return {
       coins: 0,
       rodTier: 1,
@@ -133,12 +127,60 @@ export class FishingController {
     };
   }
 
-  saveProfile() {
+  normalizeProfile(parsed) {
+    if (!parsed || typeof parsed !== 'object') return this.defaultProfile();
+    return {
+      coins: Number(parsed.coins) || 0,
+      rodTier: Number(parsed.rodTier) || 1,
+      selectedBait: parsed.selectedBait || 'none',
+      baitCounts: {
+        shrimp: Number(parsed.baitCounts?.shrimp) || 0,
+        neon: Number(parsed.baitCounts?.neon) || 0,
+      },
+      totalCaught: Number(parsed.totalCaught) || 0,
+      bestCatch: parsed.bestCatch || null,
+      inventory: Array.isArray(parsed.inventory) ? parsed.inventory.slice(0, 60) : [],
+      discovered: parsed.discovered && typeof parsed.discovered === 'object' ? { ...parsed.discovered } : {},
+    };
+  }
+
+  setAccountScope(username, serverData = null) {
+    this.streak = 0;
+    this.storageKey = username ? `kota_eldoria_fishing_u_${username}` : STORAGE_KEY;
+    if (serverData) {
+      this.profile = this.normalizeProfile(serverData);
+    } else {
+      this.profile = this.loadProfile();
+    }
+    this.updateHud();
+    if (this.isBagOpen) this.renderBagModal();
+  }
+
+  exportProfile() {
+    return this.normalizeProfile(this.profile);
+  }
+
+  loadProfile() {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.profile));
+      const raw =
+        window.localStorage.getItem(this.storageKey) ||
+        (this.storageKey === STORAGE_KEY ? window.localStorage.getItem('kota_eldoria_fishing_v1') : null);
+      if (raw) {
+        return this.normalizeProfile(JSON.parse(raw));
+      }
     } catch {
       // ignore
     }
+    return this.defaultProfile();
+  }
+
+  saveProfile() {
+    try {
+      window.localStorage.setItem(this.storageKey, JSON.stringify(this.profile));
+    } catch {
+      // ignore
+    }
+    this.onProfileChanged?.();
   }
 
   setCatalog({ rods, baits, fishCatalog }) {

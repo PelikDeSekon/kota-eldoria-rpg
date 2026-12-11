@@ -17,6 +17,7 @@ import { FishingController } from './fishing.js';
 import { SoundEngine } from './audio.js';
 import { QuestManager } from './quests.js';
 import { ArcadeMiniGame } from './arcade.js';
+import { AuthClient } from './auth.js';
 
 const DEFAULT_COLORS = [
   { id: 'cobalt', name: 'Jaket Biru', hex: '#3b82f6' },
@@ -32,6 +33,7 @@ const BASE_PLAYER_SPEED = 182;
 
 function initGame() {
   const sfx = new SoundEngine();
+  const auth = new AuthClient();
   const atlas = createAssetAtlas();
   const outdoorWorld = createWorld(atlas);
   const interiors = createInteriors(atlas);
@@ -43,11 +45,44 @@ function initGame() {
 
   const npcManager = new NpcManager(getSpace);
 
-  // DOM Elements
+  // DOM Elements — Auth & Entry
   const gameCanvas = document.getElementById('game-canvas');
   const minimapCanvas = document.getElementById('minimap-canvas');
   const minimapTitleEl = document.getElementById('minimap-title');
   const joinScreen = document.getElementById('join-screen');
+  const connStatusEl = document.getElementById('connection-status');
+
+  const authResumePanel = document.getElementById('auth-resume-panel');
+  const authTabsPanel = document.getElementById('auth-tabs-panel');
+  const resumePreviewCanvas = document.getElementById('resume-preview-canvas');
+  const resumePreviewCtx = resumePreviewCanvas.getContext('2d');
+  const resumeUsernameTag = document.getElementById('resume-username-tag');
+  const resumeWelcomeTitle = document.getElementById('resume-welcome-title');
+  const resumeStatsLine = document.getElementById('resume-stats-line');
+  const resumeColorPickerEl = document.getElementById('resume-color-picker');
+  const resumeErrorEl = document.getElementById('resume-error');
+  const resumePlayBtn = document.getElementById('resume-play-btn');
+  const resumeLogoutBtn = document.getElementById('resume-logout-btn');
+
+  const tabLoginBtn = document.getElementById('tab-login');
+  const tabRegisterBtn = document.getElementById('tab-register');
+  const tabGuestBtn = document.getElementById('tab-guest');
+
+  const loginForm = document.getElementById('login-form');
+  const loginUsernameInput = document.getElementById('login-username');
+  const loginPasswordInput = document.getElementById('login-password');
+  const loginErrorEl = document.getElementById('login-error');
+  const loginBtn = document.getElementById('login-btn');
+
+  const registerForm = document.getElementById('register-form');
+  const regUsernameInput = document.getElementById('reg-username');
+  const regNicknameInput = document.getElementById('reg-nickname');
+  const regPasswordInput = document.getElementById('reg-password');
+  const regConfirmInput = document.getElementById('reg-confirm');
+  const regColorPickerEl = document.getElementById('reg-color-picker');
+  const regErrorEl = document.getElementById('reg-error');
+  const regBtn = document.getElementById('reg-btn');
+
   const joinForm = document.getElementById('join-form');
   const nicknameInput = document.getElementById('nickname-input');
   const colorPickerEl = document.getElementById('color-picker');
@@ -55,12 +90,15 @@ function initGame() {
   const previewCtx = previewCanvas.getContext('2d');
   const joinErrorEl = document.getElementById('join-error');
   const joinBtn = document.getElementById('join-btn');
-  const connStatusEl = document.getElementById('connection-status');
 
+  // DOM Elements — HUD
   const hudEl = document.getElementById('hud');
   const hudAvatarCanvas = document.getElementById('hud-avatar-canvas');
   const hudAvatarCtx = hudAvatarCanvas.getContext('2d');
   const hudNameEl = document.getElementById('hud-player-name');
+  const hudAccountTagEl = document.getElementById('hud-account-tag');
+  const hudSaveStatusEl = document.getElementById('hud-save-status');
+  const hudLogoutBtn = document.getElementById('hud-logout-btn');
   const hudZoneEl = document.getElementById('hud-zone-name');
   const hudCoordsEl = document.getElementById('hud-coords');
   const hudOnlineEl = document.getElementById('hud-online-count');
@@ -233,10 +271,50 @@ function initGame() {
     if (hudTimeTextEl) hudTimeTextEl.textContent = envState.timeLabel;
   });
 
+  let saveDebounceTimer = null;
+  let saveBadgeTimer = null;
+
+  function collectAccountSave() {
+    return {
+      fishing: fishing.exportProfile(),
+      quests: quests.exportState(),
+      arcadeHighScore: arcadeGame.getHighScore(),
+    };
+  }
+
+  async function flushAccountSave() {
+    if (!auth.user || !localPlayer) return;
+    if (saveDebounceTimer) {
+      window.clearTimeout(saveDebounceTimer);
+      saveDebounceTimer = null;
+    }
+    const ok = await auth.saveProfile({
+      nickname: localPlayer.nickname,
+      color: localPlayer.color,
+      save: collectAccountSave(),
+    });
+    if (ok && hudSaveStatusEl) {
+      hudSaveStatusEl.textContent = '☁️ Tersimpan';
+      if (saveBadgeTimer) window.clearTimeout(saveBadgeTimer);
+      saveBadgeTimer = window.setTimeout(() => {
+        if (hudSaveStatusEl) hudSaveStatusEl.textContent = '';
+      }, 2400);
+    }
+  }
+
+  function scheduleAccountSave() {
+    if (!auth.user || !localPlayer) return;
+    if (saveDebounceTimer) window.clearTimeout(saveDebounceTimer);
+    saveDebounceTimer = window.setTimeout(() => {
+      flushAccountSave();
+    }, 450);
+  }
+
   // Quests & Level/XP Manager
   const quests = new QuestManager({
     sfx,
     onSystemMessage: (text) => appendChatLog({ text, isSystem: true }),
+    onStateChanged: () => scheduleAccountSave(),
     onRewardClaimed: ({ coins, xp, title }) => {
       fishing.addCoins(coins);
       if (localPlayer) {
@@ -270,6 +348,7 @@ function initGame() {
     sfx,
     getPlayerInfo: () => localPlayer,
     getEnvState: () => envState,
+    onProfileChanged: () => scheduleAccountSave(),
     onSystemMessage: (text) => appendChatLog({ text, isSystem: true }),
     onStateChange: (fishingPayload, facingDir) => {
       if (!localPlayer) return;
@@ -301,6 +380,7 @@ function initGame() {
     onFinish: ({ score, coins, xp }) => {
       fishing.addCoins(coins);
       quests.addXp(xp);
+      scheduleAccountSave();
       if (localPlayer) {
         renderer.addFloatingText(localPlayer.x, localPlayer.y - 68, `Arcade +${coins} Koin!`, '#5eead4');
       }
@@ -438,8 +518,10 @@ function initGame() {
     },
   });
 
-  function renderColorSwatches() {
-    colorPickerEl.innerHTML = '';
+  // Render Color Swatches across Register, Guest, and Resume pickers
+  function renderSwatchesInto(container) {
+    if (!container) return;
+    container.innerHTML = '';
     colors.forEach((c) => {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -459,10 +541,74 @@ function initGame() {
         renderColorSwatches();
       });
 
-      colorPickerEl.appendChild(btn);
+      container.appendChild(btn);
     });
   }
+
+  function renderColorSwatches() {
+    renderSwatchesInto(colorPickerEl);
+    renderSwatchesInto(regColorPickerEl);
+    renderSwatchesInto(resumeColorPickerEl);
+  }
   renderColorSwatches();
+
+  // Auth Tab Switching (Masuk / Buat Akun / Main Tamu)
+  function setActiveAuthTab(tabName) {
+    const isLogin = tabName === 'login';
+    const isReg = tabName === 'register';
+    const isGuest = tabName === 'guest';
+
+    tabLoginBtn?.classList.toggle('active', isLogin);
+    tabRegisterBtn?.classList.toggle('active', isReg);
+    tabGuestBtn?.classList.toggle('active', isGuest);
+    tabLoginBtn?.setAttribute('aria-selected', String(isLogin));
+    tabRegisterBtn?.setAttribute('aria-selected', String(isReg));
+    tabGuestBtn?.setAttribute('aria-selected', String(isGuest));
+
+    loginForm?.classList.toggle('hidden', !isLogin);
+    registerForm?.classList.toggle('hidden', !isReg);
+    joinForm?.classList.toggle('hidden', !isGuest);
+
+    if (loginErrorEl) loginErrorEl.textContent = '';
+    if (regErrorEl) regErrorEl.textContent = '';
+    if (joinErrorEl) joinErrorEl.textContent = '';
+
+    if (isLogin) loginUsernameInput?.focus();
+    else if (isReg) regUsernameInput?.focus();
+    else nicknameInput?.focus();
+  }
+
+  tabLoginBtn?.addEventListener('click', () => {
+    sfx.playUiClick();
+    setActiveAuthTab('login');
+  });
+  tabRegisterBtn?.addEventListener('click', () => {
+    sfx.playUiClick();
+    setActiveAuthTab('register');
+  });
+  tabGuestBtn?.addEventListener('click', () => {
+    sfx.playUiClick();
+    setActiveAuthTab('guest');
+  });
+
+  function showResumePanel(user) {
+    if (!user) {
+      authResumePanel?.classList.add('hidden');
+      authTabsPanel?.classList.remove('hidden');
+      return;
+    }
+    selectedColor = user.color || selectedColor;
+    renderColorSwatches();
+    const lv = user.save?.quests?.level || 1;
+    const coins = user.save?.fishing?.coins || 0;
+    const caught = user.save?.fishing?.totalCaught || 0;
+    if (resumeUsernameTag) resumeUsernameTag.textContent = `@${user.username}`;
+    if (resumeWelcomeTitle) resumeWelcomeTitle.textContent = `Selamat datang kembali, ${user.nickname}!`;
+    if (resumeStatsLine) resumeStatsLine.textContent = `Lv.${lv} • ${coins} Koin • ${caught} Ikan Tertangkap`;
+    if (resumeErrorEl) resumeErrorEl.textContent = '';
+    authTabsPanel?.classList.add('hidden');
+    authResumePanel?.classList.remove('hidden');
+  }
 
   // Room Transition Helper
   function startRoomTransition(door) {
@@ -528,8 +674,208 @@ function initGame() {
     }
   }
 
-  // Join World Handler
-  joinForm.addEventListener('submit', async (e) => {
+  // Unified World Entry for Authenticated Account OR Guest
+  async function enterWorld({ nickname, color, accountUser = null }) {
+    // Hydrate isolated per-account or guest RPG progress BEFORE entering
+    if (accountUser) {
+      fishing.setAccountScope(accountUser.username, accountUser.save?.fishing || null);
+      quests.setAccountScope(accountUser.username, accountUser.save?.quests || null);
+      arcadeGame.setAccountScope(
+        accountUser.username,
+        typeof accountUser.save?.arcadeHighScore === 'number' ? accountUser.save.arcadeHighScore : null
+      );
+    } else {
+      fishing.setAccountScope(null, null);
+      quests.setAccountScope(null, null);
+      arcadeGame.setAccountScope(null, null);
+    }
+
+    const selfData = await network.joinGame({ nickname, color });
+
+    currentRoom = selfData.room || 'outdoor';
+    localPlayer = {
+      id: selfData.id,
+      nickname: selfData.nickname,
+      color: selfData.color,
+      room: currentRoom,
+      x: selfData.x,
+      y: selfData.y,
+      dir: selfData.dir || 'up',
+      moving: false,
+      fishing: null,
+      emote: null,
+      speedBoost: false,
+      animTime: 0,
+      speechBubble: null,
+    };
+
+    hudNameEl.textContent = localPlayer.nickname;
+    if (hudAccountTagEl) {
+      hudAccountTagEl.textContent = accountUser ? `@${accountUser.username}` : 'Tamu';
+    }
+    if (hudLogoutBtn) {
+      hudLogoutBtn.textContent = accountUser ? 'Keluar' : 'Ganti';
+    }
+    drawHudAvatar(localPlayer.color);
+    updateOnlineCounter();
+    renderer.snapCameraTo(getSpace(currentRoom), localPlayer);
+    sfx.playQuestClaim();
+
+    if (minimapTitleEl) minimapTitleEl.textContent = 'PETA KOTA ELDORIA';
+    joinScreen.classList.add('hidden');
+    hudEl.classList.remove('hidden');
+    document.activeElement?.blur?.();
+    gameCanvas.focus();
+
+    chatLogEl.innerHTML = '';
+    appendChatLog({
+      text: accountUser
+        ? `Selamat datang, ${localPlayer.nickname} (@${accountUser.username})! Progres akun tersimpan otomatis.`
+        : `Selamat datang, ${localPlayer.nickname} (Mode Tamu)! Buat akun kapan saja untuk menyimpan progres cloud.`,
+      isSystem: true,
+    });
+
+    if (accountUser) {
+      scheduleAccountSave();
+    }
+  }
+
+  // Unified Clean Logout / Switch Account Flow
+  async function handleLogoutAndReturnToMenu() {
+    if (auth.user && localPlayer) {
+      await flushAccountSave();
+    }
+    pressedKeys.clear();
+    fishing.cancel(true);
+    closeAllModals();
+    closeChatInput(false);
+    await network.leaveGame();
+    await auth.logout();
+
+    localPlayer = null;
+    currentRoom = 'outdoor';
+    speedBoostUntil = 0;
+
+    hudEl.classList.add('hidden');
+    joinScreen.classList.remove('hidden');
+    showResumePanel(null);
+    setActiveAuthTab('login');
+
+    // Re-enable all submit buttons cleanly
+    if (loginBtn) {
+      loginBtn.disabled = false;
+      loginBtn.textContent = 'Masuk & Main';
+    }
+    if (regBtn) {
+      regBtn.disabled = false;
+      regBtn.textContent = 'Buat Akun & Masuk';
+    }
+    if (joinBtn) {
+      joinBtn.disabled = false;
+      joinBtn.textContent = 'Masuk sebagai Tamu';
+    }
+    if (resumePlayBtn) {
+      resumePlayBtn.disabled = false;
+      resumePlayBtn.textContent = 'Lanjutkan Bermain';
+    }
+  }
+
+  hudLogoutBtn?.addEventListener('click', () => {
+    sfx.playUiClick();
+    handleLogoutAndReturnToMenu();
+  });
+
+  resumeLogoutBtn?.addEventListener('click', async () => {
+    sfx.playUiClick();
+    await auth.logout();
+    showResumePanel(null);
+    setActiveAuthTab('login');
+  });
+
+  resumePlayBtn?.addEventListener('click', async () => {
+    if (!auth.user) return;
+    resumeErrorEl.textContent = '';
+    resumePlayBtn.disabled = true;
+    resumePlayBtn.textContent = 'Memasuki Kota...';
+    try {
+      await enterWorld({
+        nickname: auth.user.nickname,
+        color: selectedColor || auth.user.color,
+        accountUser: auth.user,
+      });
+    } catch (err) {
+      resumeErrorEl.textContent = err?.message || 'Gagal masuk ke kota.';
+      resumePlayBtn.disabled = false;
+      resumePlayBtn.textContent = 'Lanjutkan Bermain';
+    }
+  });
+
+  // Tab 1: Login Form Submit
+  loginForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const username = loginUsernameInput.value.trim();
+    const password = loginPasswordInput.value;
+    if (!username || !password) {
+      loginErrorEl.textContent = 'Isi username dan password terlebih dahulu.';
+      return;
+    }
+
+    loginErrorEl.textContent = '';
+    loginBtn.disabled = true;
+    loginBtn.textContent = 'Memeriksa Akun...';
+
+    try {
+      const user = await auth.login({ username, password });
+      selectedColor = user.color || selectedColor;
+      renderColorSwatches();
+      loginBtn.textContent = 'Memasuki Kota...';
+      await enterWorld({ nickname: user.nickname, color: user.color, accountUser: user });
+      loginPasswordInput.value = '';
+    } catch (err) {
+      loginErrorEl.textContent = err?.message || 'Username atau password salah.';
+      loginBtn.disabled = false;
+      loginBtn.textContent = 'Masuk & Main';
+    }
+  });
+
+  // Tab 2: Register Account Form Submit
+  registerForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const username = regUsernameInput.value.trim();
+    const nickname = regNicknameInput.value.trim() || username;
+    const password = regPasswordInput.value;
+    const confirm = regConfirmInput.value;
+
+    if (password !== confirm) {
+      regErrorEl.textContent = 'Konfirmasi password tidak cocok.';
+      regConfirmInput.focus();
+      return;
+    }
+
+    regErrorEl.textContent = '';
+    regBtn.disabled = true;
+    regBtn.textContent = 'Membuat Akun...';
+
+    try {
+      const user = await auth.register({
+        username,
+        password,
+        nickname,
+        color: selectedColor,
+      });
+      regBtn.textContent = 'Memasuki Kota...';
+      await enterWorld({ nickname: user.nickname, color: user.color, accountUser: user });
+      regPasswordInput.value = '';
+      regConfirmInput.value = '';
+    } catch (err) {
+      regErrorEl.textContent = err?.message || 'Gagal membuat akun.';
+      regBtn.disabled = false;
+      regBtn.textContent = 'Buat Akun & Masuk';
+    }
+  });
+
+  // Tab 3: Guest Form Submit
+  joinForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const nickname = nicknameInput.value.trim();
     if (!nickname) {
@@ -543,47 +889,15 @@ function initGame() {
     joinBtn.textContent = 'Memasuki Kota...';
 
     try {
-      const selfData = await network.joinGame({ nickname, color: selectedColor });
-
-      currentRoom = selfData.room || 'outdoor';
-      localPlayer = {
-        id: selfData.id,
-        nickname: selfData.nickname,
-        color: selfData.color,
-        room: currentRoom,
-        x: selfData.x,
-        y: selfData.y,
-        dir: selfData.dir || 'up',
-        moving: false,
-        fishing: null,
-        emote: null,
-        speedBoost: false,
-        animTime: 0,
-        speechBubble: null,
-      };
-
-      hudNameEl.textContent = localPlayer.nickname;
-      drawHudAvatar(localPlayer.color);
-      updateOnlineCounter();
-      sfx.playQuestClaim();
-
-      joinScreen.classList.add('hidden');
-      hudEl.classList.remove('hidden');
-      nicknameInput.blur();
-      gameCanvas.focus();
-
-      appendChatLog({
-        text: `Selamat datang di Kota Eldoria, ${localPlayer.nickname}! [E] Gedung/NPC • [F] Memancing • [I] Tas/Fishdex • [Q] Misi • [1-6] Emote.`,
-        isSystem: true,
-      });
+      await enterWorld({ nickname, color: selectedColor, accountUser: null });
     } catch (err) {
       joinErrorEl.textContent = err?.message || 'Tidak bisa terhubung ke server. Coba klik lagi.';
       joinBtn.disabled = false;
-      joinBtn.textContent = 'Masuk ke Kota';
+      joinBtn.textContent = 'Masuk sebagai Tamu';
     }
   });
 
-  // Connect & fetch catalog asynchronously
+  // Connect Socket.io, fetch catalog, and check active session in background
   network.connect();
   fetch('./api/config')
     .then((resp) => (resp.ok ? resp.json() : null))
@@ -606,6 +920,12 @@ function initGame() {
     .catch((err) => {
       console.warn('[Init] Menggunakan konfigurasi default:', err);
     });
+
+  auth.checkSession().then((existingUser) => {
+    if (existingUser && !localPlayer) {
+      showResumePanel(existingUser);
+    }
+  });
 
   // Quick Chat Helpers
   function openChatInput() {
@@ -920,16 +1240,24 @@ function initGame() {
 
   function renderJoinCharacterPreview(t) {
     if (joinScreen.classList.contains('hidden')) return;
-    previewCtx.imageSmoothingEnabled = false;
-    previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
-
     const sprites = atlas.getPlayerSprites(selectedColor);
     const dirs = ['down', 'right', 'up', 'left'];
     const dir = dirs[Math.floor(t / 1.8) % dirs.length];
     const walkCycle = Math.floor(t * 6) % 4;
     const frame = walkCycle === 0 ? 1 : walkCycle === 2 ? 2 : 0;
+    const img = sprites[dir][frame];
 
-    previewCtx.drawImage(sprites[dir][frame], 12, 4, 72, 90);
+    if (!authTabsPanel.classList.contains('hidden')) {
+      previewCtx.imageSmoothingEnabled = false;
+      previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+      previewCtx.drawImage(img, 12, 4, 72, 90);
+    }
+
+    if (!authResumePanel.classList.contains('hidden')) {
+      resumePreviewCtx.imageSmoothingEnabled = false;
+      resumePreviewCtx.clearRect(0, 0, resumePreviewCanvas.width, resumePreviewCanvas.height);
+      resumePreviewCtx.drawImage(img, 12, 4, 72, 90);
+    }
   }
 
   function frame(now) {
@@ -1029,7 +1357,7 @@ function initGame() {
     requestAnimationFrame(frame);
   }
 
-  nicknameInput.focus();
+  loginUsernameInput?.focus();
   requestAnimationFrame(frame);
 }
 

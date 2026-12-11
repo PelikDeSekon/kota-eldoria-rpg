@@ -19,47 +19,171 @@
   <!-- Fullscreen Pixel Art Urban Open World Canvas -->
   <canvas id="game-canvas" tabindex="0" aria-label="Peta Open World Kota Eldoria"></canvas>
 
-  <!-- Entry / Character Customization Screen -->
+  <!-- Entry / Login / Register / Guest Screen -->
   <section id="join-screen" class="join-overlay" aria-label="Masuk ke Kota Eldoria">
     <div class="join-card">
       <header class="join-header">
         <p class="join-eyebrow">METRO LIVING WORLD • PIXEL RPG v2.0</p>
         <h1 class="join-title">KOTA ELDORIA</h1>
-        <p class="join-subtitle">Jelajahi 5 gedung interior, mainkan Arcade, selesaikan misi kota, dan pancing 15 ikan RNG saat siang maupun malam hujan!</p>
+        <p class="join-subtitle">Buat akun atau login untuk menyimpan progres koin, Fishdex, joran, dan misi Anda!</p>
         <p id="connection-status" class="conn-status">Menghubungkan ke server...</p>
       </header>
 
-      <div class="join-body">
-        <div class="preview-panel">
-          <div class="preview-stage">
-            <canvas id="preview-canvas" width="96" height="96" aria-label="Pratinjau karakter pixel"></canvas>
+      <!-- Auto-Resume Welcome Panel (shown if active session exists) -->
+      <div id="auth-resume-panel" class="auth-resume-panel hidden">
+        <div class="resume-card-inner">
+          <div class="preview-panel">
+            <div class="preview-stage">
+              <canvas id="resume-preview-canvas" width="96" height="96" aria-label="Pratinjau karakter akun"></canvas>
+            </div>
+            <span id="resume-username-tag" class="preview-caption">@username</span>
           </div>
-          <span class="preview-caption">PRATINJAU KARAKTER</span>
+          <div class="resume-details">
+            <h2 id="resume-welcome-title" class="resume-title">Selamat datang kembali!</h2>
+            <p id="resume-stats-line" class="resume-stats">Lv.1 • 0 Koin • 0 Ikan</p>
+            <div class="form-group">
+              <span class="form-label">Ubah Warna Jaket (Opsional)</span>
+              <div id="resume-color-picker" class="color-picker" role="radiogroup" aria-label="Pilih warna jaket akun"></div>
+            </div>
+            <p id="resume-error" class="join-error" role="alert"></p>
+            <div class="resume-actions">
+              <button id="resume-play-btn" type="button" class="btn-primary">Lanjutkan Bermain</button>
+              <button id="resume-logout-btn" type="button" class="btn-secondary">Ganti Akun / Keluar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Auth Tabs Panel (Login / Buat Akun / Tamu) -->
+      <div id="auth-tabs-panel">
+        <div class="auth-tabs" role="tablist" aria-label="Mode masuk">
+          <button id="tab-login" type="button" class="auth-tab-btn active" role="tab" aria-selected="true">Masuk (Login)</button>
+          <button id="tab-register" type="button" class="auth-tab-btn" role="tab" aria-selected="false">Buat Akun</button>
+          <button id="tab-guest" type="button" class="auth-tab-btn" role="tab" aria-selected="false">Main Tamu</button>
         </div>
 
-        <form id="join-form" class="join-form" autocomplete="off">
-          <div class="form-group">
-            <label for="nickname-input" class="form-label">Nickname Warga</label>
-            <input
-              id="nickname-input"
-              type="text"
-              maxlength="16"
-              placeholder="Contoh: Arya, Luna, Bima..."
-              required
-            />
+        <div class="join-body">
+          <div class="preview-panel">
+            <div class="preview-stage">
+              <canvas id="preview-canvas" width="96" height="96" aria-label="Pratinjau karakter pixel"></canvas>
+            </div>
+            <span class="preview-caption">PRATINJAU KARAKTER</span>
           </div>
 
-          <div class="form-group">
-            <span class="form-label">Warna Jaket Karakter</span>
-            <div id="color-picker" class="color-picker" role="radiogroup" aria-label="Pilih warna karakter"></div>
+          <div class="auth-forms-col">
+            <!-- Tab 1: Login Form -->
+            <form id="login-form" class="join-form" autocomplete="on">
+              <div class="form-group">
+                <label for="login-username" class="form-label">Username</label>
+                <input
+                  id="login-username"
+                  type="text"
+                  maxlength="16"
+                  placeholder="Contoh: arya_kota"
+                  autocomplete="username"
+                  required
+                />
+              </div>
+              <div class="form-group">
+                <label for="login-password" class="form-label">Password</label>
+                <input
+                  id="login-password"
+                  type="password"
+                  maxlength="72"
+                  placeholder="Masukkan password..."
+                  autocomplete="current-password"
+                  required
+                />
+              </div>
+              <p id="login-error" class="join-error" role="alert"></p>
+              <button id="login-btn" type="submit" class="btn-primary">Masuk &amp; Main</button>
+            </form>
+
+            <!-- Tab 2: Register Account Form -->
+            <form id="register-form" class="join-form hidden" autocomplete="on">
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="reg-username" class="form-label">Username (Login)</label>
+                  <input
+                    id="reg-username"
+                    type="text"
+                    maxlength="16"
+                    placeholder="huruf/angka/_"
+                    autocomplete="username"
+                    required
+                  />
+                </div>
+                <div class="form-group">
+                  <label for="reg-nickname" class="form-label">Nickname di Game</label>
+                  <input
+                    id="reg-nickname"
+                    type="text"
+                    maxlength="16"
+                    placeholder="Contoh: Arya"
+                    required
+                  />
+                </div>
+              </div>
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="reg-password" class="form-label">Password (min 6)</label>
+                  <input
+                    id="reg-password"
+                    type="password"
+                    minlength="6"
+                    maxlength="72"
+                    placeholder="Min. 6 karakter"
+                    autocomplete="new-password"
+                    required
+                  />
+                </div>
+                <div class="form-group">
+                  <label for="reg-confirm" class="form-label">Ulangi Password</label>
+                  <input
+                    id="reg-confirm"
+                    type="password"
+                    minlength="6"
+                    maxlength="72"
+                    placeholder="Ketik ulang..."
+                    autocomplete="new-password"
+                    required
+                  />
+                </div>
+              </div>
+              <div class="form-group">
+                <span class="form-label">Warna Jaket Karakter</span>
+                <div id="reg-color-picker" class="color-picker" role="radiogroup" aria-label="Pilih warna karakter akun baru"></div>
+              </div>
+              <p id="reg-error" class="join-error" role="alert"></p>
+              <button id="reg-btn" type="submit" class="btn-primary">Buat Akun &amp; Masuk</button>
+            </form>
+
+            <!-- Tab 3: Quick Guest Form -->
+            <form id="join-form" class="join-form hidden" autocomplete="off">
+              <div class="form-group">
+                <label for="nickname-input" class="form-label">Nickname Tamu</label>
+                <input
+                  id="nickname-input"
+                  type="text"
+                  maxlength="16"
+                  placeholder="Contoh: Arya, Luna, Bima..."
+                  required
+                />
+              </div>
+
+              <div class="form-group">
+                <span class="form-label">Warna Jaket Karakter</span>
+                <div id="color-picker" class="color-picker" role="radiogroup" aria-label="Pilih warna karakter"></div>
+              </div>
+
+              <p id="join-error" class="join-error" role="alert"></p>
+
+              <button id="join-btn" type="submit" class="btn-primary">
+                Masuk sebagai Tamu
+              </button>
+            </form>
           </div>
-
-          <p id="join-error" class="join-error" role="alert"></p>
-
-          <button id="join-btn" type="submit" class="btn-primary">
-            Masuk ke Kota
-          </button>
-        </form>
+        </div>
       </div>
 
       <footer class="join-controls-strip">
@@ -84,6 +208,7 @@
         <div class="hud-meta">
           <div class="hud-name-row">
             <span id="hud-player-name" class="hud-player-name">Warga</span>
+            <span id="hud-account-tag" class="hud-account-tag">Tamu</span>
             <span id="hud-level-badge" class="hud-level-pill">Lv.1</span>
             <span id="hud-online-count" class="hud-online-pill">1 Online</span>
             <span id="hud-coins" class="hud-coins-pill">0 Koin</span>
@@ -98,12 +223,14 @@
           </div>
           <div class="hud-rod-row">
             <span id="hud-rod-name" class="hud-rod-name">Joran Bambu Dermaga</span>
+            <span id="hud-save-status" class="hud-save-status"></span>
           </div>
           <div class="hud-toolbar">
             <button id="hud-bag-btn" type="button" class="hud-mini-btn">Tas (0) [I]</button>
             <button id="hud-quest-btn" type="button" class="hud-mini-btn">Misi [Q]</button>
             <button id="hud-leaderboard-btn" type="button" class="hud-mini-btn">Skor [L]</button>
             <button id="hud-mute-btn" type="button" class="hud-mini-btn hud-icon-btn" title="Efek Suara">🔊</button>
+            <button id="hud-logout-btn" type="button" class="hud-mini-btn hud-logout-btn" title="Keluar / Ganti Akun">Keluar</button>
           </div>
         </div>
       </aside>

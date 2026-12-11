@@ -19,6 +19,10 @@ Game web 2D Open World bergaya **Pixel Art RPG perkotaan modern** (*Metro Living
   - **15 spesies ikan** di 5 tingkat kelangkaan (**Common → Legendary**), termasuk 2 spesies eksklusif Malam/Hujan (*Ikan Lentera Malam* & *Leviathan Kanal Neon*).
   - **3 tingkat Joran**, **3 jenis Umpan (Bait RNG)**, **Combo Streak (`🔥`)**, bar timing **GOOD (+8%) / PERFECT (+25%)**, **Ensiklopedia Fishdex (`[I]`)**, serta **Papan Skor Pemancing Kota (`[L]`)**.
 - **Sistem Misi (Quest), Level & XP (`[Q]`)**: 7 misi kota berhadiah Koin & XP dengan *tracker* misi langsung di HUD.
+- **Sistem Akun, Login & Auto-Save Profil**:
+  - Layar masuk 3 tab: **Masuk (Login)**, **Buat Akun**, dan **Main Tamu** (tanpa daftar).
+  - Password diamankan menggunakan **Node `crypto.scrypt` + random salt** dan sesi bertanda tangan **HMAC-SHA256** (`HttpOnly` cookie + Bearer token) dengan fitur **Auto-Resume** saat halaman dibuka ulang serta tombol **Keluar (Logout)** di HUD.
+  - Seluruh progres RPG (Koin, Level, XP, Misi, Joran, Umpan, Fishdex, Inventaris Ikan, & Skor Tertinggi Arcade) disimpan otomatis per akun secara terisolasi.
 - **Sosial Multiplayer, Emote, WebAudio & Mobile**:
   - Sinkronisasi real-time posisi, ruangan/gedung, animasi memancing, *speech bubble* 5 detik (`[Enter]`), serta **6 Emote Pixel (`[1]`–`[6]`)** via Socket.io (dengan fallback HTTP otomatis).
   - **Efek Suara Chiptune 8-bit** prosedural (WebAudio + tombol mute `🔊`) dan **D-Pad layar sentuh** otomatis untuk HP.
@@ -31,12 +35,12 @@ npm install
 npm start
 ```
 
-Buka `http://localhost:3000` di dua tab browser untuk menguji multiplayer.
+Buka `http://localhost:3000` di dua tab browser untuk menguji multiplayer. Data akun lokal disimpan di `data/users.json` (otomatis diabaikan oleh `.gitignore`).
 
-> **Opsional (AI NPC dengan Gemini):**
-> ```bash
-> GEMINI_API_KEY=your_api_key_here npm start
-> ```
+> **Variabel Lingkungan Opsional:**
+> - `GEMINI_API_KEY`: Mengaktifkan dialog AI NPC menggunakan Gemini API.
+> - `AUTH_SECRET`: Kunci rahasia penandatanganan token sesi login (disarankan di produksi).
+> - `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN` (atau `KV_REST_API_URL` & `KV_REST_API_TOKEN`): Penyimpanan akun lintas-instance untuk deployment serverless Vercel.
 
 ## Hosting / Deployment
 

@@ -37,6 +37,16 @@ import {
   recordLeaderboardEntry,
   rollFishingCatch,
 } from './fishing.js';
+import {
+  clearSessionCookie,
+  extractTokenFromReq,
+  getAccountFromToken,
+  getStorageModeLabel,
+  loginAccount,
+  registerAccount,
+  setSessionCookie,
+  updateAccountProfile,
+} from './accounts.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -57,7 +67,7 @@ const io = new SocketIOServer(server, {
   pingInterval: 10000,
 });
 
-app.use(express.json({ limit: '64kb' }));
+app.use(express.json({ limit: '128kb' }));
 app.use(express.text({ type: 'text/plain', limit: '16kb' }));
 
 if (IS_VERCEL) {
@@ -72,6 +82,7 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     playersOnline: getAllPlayers().length,
+    authStorage: getStorageModeLabel(),
     geminiEnabled: Boolean(process.env.GEMINI_API_KEY?.trim()),
   });
 });
@@ -86,6 +97,65 @@ app.get('/api/config', (_req, res) => {
     fishCatalog: FISH_CATALOG,
     geminiEnabled: Boolean(process.env.GEMINI_API_KEY?.trim()),
   });
+});
+
+// =========================================================================
+// User Authentication & Account Profile Save API
+// =========================================================================
+
+app.post('/api/auth/register', async (req, res) => {
+  try {
+    const { username, password, nickname, color } = req.body ?? {};
+    const { user, token } = await registerAccount({ username, password, nickname, color });
+    setSessionCookie(res, token);
+    console.log(`[Auth] Registered new account @${user.username} (${user.nickname})`);
+    res.status(201).json({ ok: true, user, token });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err?.message || 'Gagal membuat akun.' });
+  }
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const { username, password } = req.body ?? {};
+    const { user, token } = await loginAccount({ username, password });
+    setSessionCookie(res, token);
+    console.log(`[Auth] Login @${user.username} (${user.nickname})`);
+    res.json({ ok: true, user, token });
+  } catch (err) {
+    res.status(401).json({ ok: false, error: err?.message || 'Username atau password salah.' });
+  }
+});
+
+app.post('/api/auth/logout', (_req, res) => {
+  clearSessionCookie(res);
+  res.json({ ok: true });
+});
+
+app.get('/api/auth/me', async (req, res) => {
+  const token = extractTokenFromReq(req);
+  if (!token) {
+    res.json({ ok: true, user: null });
+    return;
+  }
+  const user = await getAccountFromToken(token);
+  if (!user) {
+    clearSessionCookie(res);
+    res.json({ ok: true, user: null });
+    return;
+  }
+  res.json({ ok: true, user });
+});
+
+app.put('/api/profile', async (req, res) => {
+  try {
+    const token = extractTokenFromReq(req);
+    const { nickname, color, save } = req.body ?? {};
+    const user = await updateAccountProfile(token, { nickname, color, save });
+    res.json({ ok: true, user });
+  } catch (err) {
+    res.status(401).json({ ok: false, error: err?.message || 'Gagal menyimpan profil.' });
+  }
 });
 
 app.get('/api/npcs', (_req, res) => {
