@@ -1058,6 +1058,7 @@ function buildUrbanBuilding(kind) {
     cafe: { tw: 6, th: 4 },
     mart: { tw: 5, th: 4 },
     apartment: { tw: 5, th: 5 },
+    arcade: { tw: 5, th: 4 },
     metroGate: { tw: 4, th: 3 },
   };
   const { tw, th } = specs[kind];
@@ -1212,6 +1213,41 @@ function buildUrbanBuilding(kind) {
     px(cx - 8, ph - 23, 16, 19, '#b8ecff');
     px(cx - 1, ph - 23, 2, 19, '#24303d');
     px(cx - 6, ph - 20, 4, 4, '#ffffff');
+    return canvas;
+  }
+
+  if (kind === 'arcade') {
+    // Pixel Zone Arcade — sleek slate facade with glowing amber & cyan pixel marquee
+    px(3, 7, pw - 6, ph - 10, '#181e2b');
+    px(4, 8, pw - 8, ph - 12, '#2d374a');
+    px(4, 8, pw - 8, 4, '#3e4c66');
+    // Illuminated cyan + gold rooftop neon strip
+    px(2, 4, pw - 4, 5, '#1b2230');
+    px(3, 5, pw - 6, 2, '#38d9c0');
+    px(3, 7, pw - 6, 1, '#f5c84c');
+    // Central pixel marquee with star emblem
+    const cx = Math.floor(pw / 2);
+    px(cx - 24, 11, 48, 12, '#141924');
+    px(cx - 23, 12, 46, 10, '#222b3d');
+    px(cx - 21, 14, 6, 6, '#f5c84c'); // pixel star badge
+    px(cx - 19, 15, 2, 4, '#fff7cf');
+    px(cx - 12, 15, 28, 2, '#5eead4'); // glowing title bar
+    px(cx - 12, 19, 20, 1, '#f5c84c');
+    // Display windows showing lit arcade cabinets inside
+    for (const wx of [7, pw - 27]) {
+      px(wx, 27, 20, 20, '#141924');
+      px(wx + 1, 28, 18, 18, '#1e3547');
+      px(wx + 3, 32, 6, 12, '#38bdf8');
+      px(wx + 4, 34, 4, 4, '#e0f7ff');
+      px(wx + 11, 32, 6, 12, '#f59e0b');
+      px(wx + 12, 34, 4, 4, '#fff4c2');
+    }
+    // Glowing glass entrance door
+    px(cx - 9, ph - 24, 18, 21, '#141924');
+    px(cx - 8, ph - 23, 16, 19, '#48c9d9');
+    px(cx - 1, ph - 23, 2, 19, '#141924');
+    px(cx - 6, ph - 20, 4, 5, '#d6fbff');
+    px(cx - 11, ph - 26, 22, 2, '#f5c84c');
     return canvas;
   }
 
@@ -1395,6 +1431,30 @@ function buildFurniture(kind) {
     return canvas;
   }
 
+  if (kind === 'arcadeCabinet' || kind === 'arcadeCabinetAlt') {
+    const { canvas, ctx } = createCanvas(54, 72);
+    const px = (x, y, w, h, c) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(x * PIXEL, y * PIXEL, w * PIXEL, h * PIXEL);
+    };
+    const body = kind === 'arcadeCabinet' ? '#2c5ba8' : '#b8424a';
+    const bodyLight = kind === 'arcadeCabinet' ? '#497fd4' : '#db5c65';
+    const screen = kind === 'arcadeCabinet' ? '#5eead4' : '#f5c84c';
+    px(2, 1, 14, 22, '#141924');
+    px(3, 2, 12, 20, body);
+    px(3, 2, 12, 3, bodyLight);
+    px(4, 3, 10, 2, '#fff5cc'); // marquee header
+    px(4, 6, 10, 7, '#141b26'); // CRT bezel
+    px(5, 7, 8, 5, screen); // glowing game screen
+    px(6, 8, 3, 2, '#ffffff');
+    px(3, 14, 12, 3, '#252d3b'); // control deck
+    px(5, 14, 2, 2, '#ff5d73'); // joystick
+    px(9, 15, 2, 1, '#f5c84c'); // buttons
+    px(12, 15, 2, 1, '#5eead4');
+    px(6, 19, 6, 2, '#19202b'); // coin slot
+    return canvas;
+  }
+
   // tvDesk
   const { canvas, ctx } = createCanvas(120, 60);
   const px = (x, y, w, h, c) => {
@@ -1411,6 +1471,132 @@ function buildFurniture(kind) {
   px(21, 5, 5, 2, '#f5d262');
   return canvas;
 }
+
+/**
+ * Generates crisp 4-directional urban vehicle sprites (taxis, sedans, delivery vans).
+ */
+function buildCarSprites(mainColor, isTaxi = false) {
+  const light = shadeHex(mainColor, 26);
+  const dark = shadeHex(mainColor, -30);
+
+  const makeHorizontal = (facingRight) => {
+    const { canvas, ctx } = createCanvas(84, 48); // 28x16 virtual px
+    const px = (x, y, w, h, c) => {
+      const rx = facingRight ? x : 28 - x - w;
+      ctx.fillStyle = c;
+      ctx.fillRect(rx * PIXEL, y * PIXEL, w * PIXEL, h * PIXEL);
+    };
+    px(1, 13, 26, 3, 'rgba(12, 16, 22, 0.35)'); // shadow
+    px(2, 5, 24, 9, '#1a202c'); // outline
+    px(3, 6, 22, 7, mainColor);
+    px(3, 6, 22, 2, light);
+    px(3, 11, 22, 2, dark);
+    // Cabin roof & glass windows
+    px(7, 2, 13, 5, '#1a202c');
+    px(8, 3, 11, 4, light);
+    px(9, 4, 4, 3, '#7cd4f5');
+    px(14, 4, 4, 3, '#a8e8ff');
+    if (isTaxi) {
+      px(11, 1, 5, 2, '#fff5b8'); // taxi roof sign
+      px(6, 9, 16, 1, '#1f2530'); // checker stripe
+      for (let sx = 6; sx < 22; sx += 2) px(sx, 9, 1, 1, '#fff5b8');
+    }
+    // Headlight (front = right side) & Taillight (back = left side)
+    px(24, 7, 2, 3, '#fff6b8');
+    px(2, 7, 2, 3, '#f04b53');
+    // Wheels
+    px(5, 11, 5, 4, '#1b2029');
+    px(6, 12, 3, 2, '#9ca6b5');
+    px(18, 11, 5, 4, '#1b2029');
+    px(19, 12, 3, 2, '#9ca6b5');
+    return canvas;
+  };
+
+  const makeVertical = (facingDown) => {
+    const { canvas, ctx } = createCanvas(48, 78); // 16x26 virtual px
+    const px = (x, y, w, h, c) => {
+      const ry = facingDown ? y : 26 - y - h;
+      ctx.fillStyle = c;
+      ctx.fillRect(x * PIXEL, ry * PIXEL, w * PIXEL, h * PIXEL);
+    };
+    px(1, 2, 14, 23, 'rgba(12, 16, 22, 0.32)');
+    px(2, 1, 12, 23, '#1a202c');
+    px(3, 2, 10, 21, mainColor);
+    px(3, 2, 3, 21, light);
+    px(11, 2, 2, 21, dark);
+    // Roof & windshields
+    px(4, 7, 8, 10, light);
+    px(4, 15, 8, 4, '#8adbf7'); // front windshield
+    px(4, 5, 8, 3, '#4c7fa3'); // rear window
+    if (isTaxi) {
+      px(5, 10, 6, 3, '#fff5b8');
+    }
+    // Front headlights (bottom when facingDown) & rear taillights (top)
+    px(3, 22, 3, 2, '#fff6b8');
+    px(10, 22, 3, 2, '#fff6b8');
+    px(3, 2, 3, 2, '#f04b53');
+    px(10, 2, 3, 2, '#f04b53');
+    // Side wheels
+    px(1, 5, 1, 4, '#1b2029');
+    px(14, 5, 1, 4, '#1b2029');
+    px(1, 16, 1, 4, '#1b2029');
+    px(14, 16, 1, 4, '#1b2029');
+    return canvas;
+  };
+
+  return {
+    right: makeHorizontal(true),
+    left: makeHorizontal(false),
+    down: makeVertical(true),
+    up: makeVertical(false),
+  };
+}
+
+const LANTERN_FISH_ICON = renderMatrix(
+  [
+    '................',
+    '.........ooo....',
+    '........o.oyyo..',
+    '.......o..oywy..',
+    '.....oooo..oo...',
+    '...oolllloo.....',
+    '..ollmmmmemo....',
+    '.oommddddmmo....',
+    '.oommddddwww....',
+    '..oomddddmmo....',
+    '...ooddddoo.....',
+    '.....oooo.......',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  { o: '#141926', l: '#4e679e', m: '#2d4170', d: '#1d2b4f', e: '#88e8ff', y: '#f5c84c', w: '#fffbe0' },
+  3
+);
+
+const LEVIATHAN_FISH_ICON = renderMatrix(
+  [
+    '................',
+    '....oo....ooo...',
+    '...occo..ocyyo..',
+    '..occccoocclyo..',
+    '...ooccccllelo..',
+    '..ooocclllccco..',
+    '.oyyocccclccco..',
+    '.oyyoocccddco...',
+    '..ooyoccddoo....',
+    '....ooyddo......',
+    '.....oooyo......',
+    '.......oo.......',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  { o: '#101c26', c: '#22b8cf', l: '#6ef2ff', d: '#146e82', y: '#ffd452', e: '#ffffff' },
+  3
+);
 
 // ============================================================
 // 6. 4-DIRECTION ANIMATED CHARACTERS & LARGE NPC PORTRAITS
@@ -1790,6 +1976,11 @@ export function createAssetAtlas() {
       floorMarble: renderMatrix(FLOOR_MARBLE_MATRIX, FLOOR_MARBLE_PALETTE, PIXEL),
       floorMart: renderMatrix(FLOOR_MART_MATRIX, FLOOR_MART_PALETTE, PIXEL),
       floorApt: renderMatrix(FLOOR_APT_MATRIX, FLOOR_APT_PALETTE, PIXEL),
+      floorArcade: renderMatrix(
+        FLOOR_MARBLE_MATRIX,
+        { a: '#242e3e', h: '#2e3b4f', b: '#1b2330', d: '#161c26', m: '#34495e' },
+        PIXEL
+      ),
       exitMat: renderMatrix(EXIT_MAT_MATRIX, EXIT_MAT_PALETTE, PIXEL),
       wallCafe: buildInteriorWallTile('#8c4938', '#733b2c', '#4a2b1d', false),
       wallCafeWin: buildInteriorWallTile('#8c4938', '#733b2c', '#4a2b1d', true),
@@ -1799,6 +1990,8 @@ export function createAssetAtlas() {
       wallMartWin: buildInteriorWallTile('#47b6cf', '#dce8ed', '#258ea6', true),
       wallApt: buildInteriorWallTile('#a69b8d', '#877d70', '#54463b', false),
       wallAptWin: buildInteriorWallTile('#a69b8d', '#877d70', '#54463b', true),
+      wallArcade: buildInteriorWallTile('#38d9c0', '#232c3d', '#f0c456', false),
+      wallArcadeWin: buildInteriorWallTile('#38d9c0', '#232c3d', '#f0c456', true),
     },
     props: {
       oakTree: renderMatrix(OAK_TREE_MATRIX, OAK_TREE_PALETTE, PIXEL),
@@ -1822,13 +2015,22 @@ export function createAssetAtlas() {
       sofa: buildFurniture('sofa'),
       aptBed: buildFurniture('aptBed'),
       tvDesk: buildFurniture('tvDesk'),
+      arcadeCabinet: buildFurniture('arcadeCabinet'),
+      arcadeCabinetAlt: buildFurniture('arcadeCabinetAlt'),
     },
     buildings: {
       cityHall: buildUrbanBuilding('cityHall'),
       cafe: buildUrbanBuilding('cafe'),
       mart: buildUrbanBuilding('mart'),
       apartment: buildUrbanBuilding('apartment'),
+      arcade: buildUrbanBuilding('arcade'),
       metroGate: buildUrbanBuilding('metroGate'),
+    },
+    cars: {
+      taxi: buildCarSprites('#eab308', true),
+      sedanRed: buildCarSprites('#d94b52', false),
+      vanCyan: buildCarSprites('#259bb8', false),
+      coupeWhite: buildCarSprites('#dce3ec', false),
     },
     fishIcons: {
       fish_silver: makeFishMatrix('#8ca4bd', '#c7dcf0', '#5b728a', '#6d8aa8'),
@@ -1839,6 +2041,8 @@ export function createAssetAtlas() {
       fish_crab: CRAB_FISH_ICON,
       fish_octopus: OCTOPUS_ICON,
       fish_legend: LEGEND_DRAGON_ICON,
+      fish_lantern: LANTERN_FISH_ICON,
+      fish_leviathan: LEVIATHAN_FISH_ICON,
       junk_boot: JUNK_BOOT_ICON,
     },
     npcs: {},

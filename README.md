@@ -1,19 +1,28 @@
-# Kota Eldoria — 2D Urban Pixel Art Open World Multiplayer RPG
+# Kota Eldoria v2.0 — 2D Urban Pixel Art Open World Multiplayer RPG
 
-Game web 2D Open World bergaya **Pixel Art RPG perkotaan** menggunakan **HTML5 Canvas, Vanilla JavaScript, Node.js, Express, dan Socket.io**. Seluruh grafis (jalan aspal, trotoar, gedung, ruangan interior, air pelabuhan, karakter 4 arah, potret NPC, dan ikon ikan) dibangun 100% secara **prosedural dengan pixel-matrix** tanpa URL gambar eksternal.
+Game web 2D Open World bergaya **Pixel Art RPG perkotaan modern** (*Metro Living World Edition*) menggunakan **HTML5 Canvas, Vanilla JavaScript, WebAudio Chiptune SFX, Node.js, Express, dan Socket.io**. Seluruh grafis (jalan aspal, mobil lalu lintas, 5 gedung + interior, air pelabuhan, karakter 4 arah, potret NPC, dan 15 spesies ikan) dibangkitkan 100% secara **prosedural dengan pixel-matrix** tanpa URL gambar atau audio eksternal.
 
-## Fitur Utama
-- **Dunia Kota Pelabuhan 2880×2880 px**: Alun-Alun Kota dengan Air Mancur animasi, jalan raya beraspal & *zebra cross*, lampu jalan, taman kota, jembatan, kanal & teluk pelabuhan, serta mini-map real-time.
-- **4 Gedung yang Bisa Dimasuki (`[E]`)**:
-  - **Kafe Kopi Senja** (dengan NPC *Mina si Pedagang* di dalam ruangan)
-  - **Balai Kota Eldoria** (lobi marmer & peta kota holografik)
-  - **Mart 24 & Toko Pancing** (dengan NPC *Dito si Kasir* & rak joran)
-  - **Apartemen Pelabuhan** (studio loft tepi teluk)
-- **Aktivitas Memancing Sistem RNG (`[F]` & `[Space]`)**:
-  - 3 dermaga kayu pelabuhan dengan animasi joran, tali pancing, pelampung, dan bar timing (**GOOD +8% RNG** / **PERFECT +25% RNG**).
-  - 5 tingkat kelangkaan (**Common, Uncommon, Rare, Epic, Legendary**), berat ikan acak (`kg`), pengumuman tangkapan langka di chat kota, **Tas Ikan (`[I]`)**, sistem jual ikan, dan upgrade 3 tingkat joran.
-- **Real-Time Multiplayer**: Kustomisasi nickname & warna jaket, sinkronisasi posisi + ruangan + status memancing (Socket.io dengan interpolasi gerakan & fallback HTTP), *speech bubble* 5 detik (`[Enter]`), serta pembersihan instan saat disconnect.
-- **5 NPC Interaktif**: Potret pixel 96×96, efek mengetik (*typewriter*), dialog bercabang (`1`–`4`), dan input teks bebas ke `/api/npc-chat` (mendukung Gemini API via `GEMINI_API_KEY` dengan fallback persona kontekstual).
+- **Website Live (Vercel)**: https://kota-eldoria-rpg.vercel.app
+
+## Fitur Utama (v2.0)
+- **Kota Pelabuhan Hidup 2880×2880 px**:
+  - Siklus **Siang–Senja–Malam** dengan cahaya dinamis pada lampu jalan, air mancur kota, gedung, dan sorot lampu mobil di malam hari, serta tombol pratinjau waktu/cuaca (`⏳`).
+  - **Cuaca Hujan Gerimis** dinamis (memberi bonus **+RNG** & memunculkan ikan eksklusif Malam/Hujan!).
+  - **Lalu Lintas Mobil Pixel** (taksi, sedan, van, coupe) yang berjalan mulus di jalan raya dan berhenti sopan saat pemain menyeberang.
+- **5 Gedung Interior yang Bisa Dimasuki (`[E]`) + Interaksi Ruangan**:
+  1. **Kafe Kopi Senja** — NPC *Mina* + Mesin Espresso (`[E]` buff kecepatan jalan **+25%** selama 60 detik!).
+  2. **Balai Kota Eldoria** — Lobi marmer + Meja Peta Holografik (`[E]` buka Papan Skor Pemancing Kota).
+  3. **Mart 24 & Toko Pancing** — NPC *Dito* + Rak Joran (`[E]` buka Toko Joran & Umpan).
+  4. **Apartemen Pelabuhan** — Studio loft tepi teluk + Kasur (`[E]` istirahat & segarkan semangat).
+  5. **Pixel Zone Arcade** — Mesin arcade menyala dengan **mini-game playable "Tangkap Bintang Pixel"** (20 detik berhadiah Koin & XP!).
+- **Aktivitas Memancing RNG Mendalam (`[F]` & `[Space]`)**:
+  - **15 spesies ikan** di 5 tingkat kelangkaan (**Common → Legendary**), termasuk 2 spesies eksklusif Malam/Hujan (*Ikan Lentera Malam* & *Leviathan Kanal Neon*).
+  - **3 tingkat Joran**, **3 jenis Umpan (Bait RNG)**, **Combo Streak (`🔥`)**, bar timing **GOOD (+8%) / PERFECT (+25%)**, **Ensiklopedia Fishdex (`[I]`)**, serta **Papan Skor Pemancing Kota (`[L]`)**.
+- **Sistem Misi (Quest), Level & XP (`[Q]`)**: 7 misi kota berhadiah Koin & XP dengan *tracker* misi langsung di HUD.
+- **Sosial Multiplayer, Emote, WebAudio & Mobile**:
+  - Sinkronisasi real-time posisi, ruangan/gedung, animasi memancing, *speech bubble* 5 detik (`[Enter]`), serta **6 Emote Pixel (`[1]`–`[6]`)** via Socket.io (dengan fallback HTTP otomatis).
+  - **Efek Suara Chiptune 8-bit** prosedural (WebAudio + tombol mute `🔊`) dan **D-Pad layar sentuh** otomatis untuk HP.
+  - **5 NPC Interaktif** dengan potret 96×96, *typewriter*, dialog bercabang, dan input teks bebas `/api/npc-chat` (Gemini API via `GEMINI_API_KEY` + fallback persona cerdas).
 
 ## Menjalankan Secara Lokal
 
@@ -31,19 +40,21 @@ Buka `http://localhost:3000` di dua tab browser untuk menguji multiplayer.
 
 ## Hosting / Deployment
 
-### Opsi 1 — Full Persistent WebSocket Multiplayer (Disarankan: Render / Railway / Fly.io)
-Repo ini menyertakan [`render.yaml`](./render.yaml) dan [`Dockerfile`](./Dockerfile) untuk menjalankan server Node.js + Socket.io secara *persistent*:
+### Full Persistent WebSocket Multiplayer (Render / Railway / Fly.io)
+Repo ini menyertakan [`render.yaml`](./render.yaml) dan [`Dockerfile`](./Dockerfile):
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/PelikDeSekon/kota-eldoria-rpg)
 
-### Opsi 2 — Vercel
-Repo ini juga menyertakan [`vercel.json`](./vercel.json) dan [`api/index.js`](./api/index.js) dengan mode sinkronisasi HTTP otomatis agar langsung berjalan di Vercel Serverless.
+### Vercel Serverless
+Repo ini juga menyertakan [`vercel.json`](./vercel.json) dan [`api/index.js`](./api/index.js) untuk deployment langsung di Vercel.
 
 ## Kontrol
-- `WASD` / `Arrow Keys`: Bergerak 4 arah
-- `E`: Masuk/keluar gedung atau bicara dengan NPC
-- `F`: Mulai memancing di dermaga / tarik kail saat gigitan (`!`)
-- `Space`: Tarik kail saat gigitan (`!`)
-- `I`: Buka Tas Ikan, cek peluang RNG, jual ikan, dan upgrade joran
-- `Enter`: Buka/kirim chat cepat (*speech bubble* 5 detik)
-- `Esc`: Tutup dialog / tas / batal memancing
+- `WASD` / `Arrow Keys`: Bergerak 4 arah (atau D-pad virtual di HP)
+- `E`: Masuk/keluar gedung, bicara NPC, atau interaksi furnitur ruangan
+- `F` / `Space`: Memancing di dermaga / tarik kail saat gigitan (`!`)
+- `I`: Tas Ikan, Toko Joran & Umpan, serta Fishdex 15 spesies
+- `Q`: Daftar Misi Kota & Klaim Hadiah
+- `L`: Papan Skor Pemancing Kota
+- `1`–`6`: Kirim Emote Pixel real-time
+- `Enter`: Chat cepat (*speech bubble* 5 detik)
+- `Esc`: Tutup modal/dialog atau batal memancing

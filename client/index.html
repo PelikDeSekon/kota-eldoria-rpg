@@ -2,11 +2,11 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Kota Eldoria — Urban 2D Pixel Art Open World Multiplayer RPG</title>
   <meta
     name="description"
-    content="Jelajahi Kota Eldoria bergaya pixel art, masuki 4 gedung perkotaan, memancing dengan sistem RNG di dermaga, dan ngobrol real-time bersama pemain serta NPC."
+    content="Jelajahi Kota Eldoria bergaya pixel art dengan siklus siang-malam, lalu lintas kota, 5 gedung interior, mini-game arcade, misi RPG, memancing RNG 15 spesies, dan multiplayer real-time."
   />
   <link
     rel="icon"
@@ -23,9 +23,9 @@
   <section id="join-screen" class="join-overlay" aria-label="Masuk ke Kota Eldoria">
     <div class="join-card">
       <header class="join-header">
-        <p class="join-eyebrow">URBAN OPEN WORLD PIXEL RPG</p>
+        <p class="join-eyebrow">METRO LIVING WORLD • PIXEL RPG v2.0</p>
         <h1 class="join-title">KOTA ELDORIA</h1>
-        <p class="join-subtitle">Jelajahi kota pelabuhan, masuk ke 4 gedung interior, memancing dengan sistem RNG, dan bermain multiplayer real-time.</p>
+        <p class="join-subtitle">Jelajahi 5 gedung interior, mainkan Arcade, selesaikan misi kota, dan pancing 15 ikan RNG saat siang maupun malam hujan!</p>
         <p id="connection-status" class="conn-status">Menghubungkan ke server...</p>
       </header>
 
@@ -65,39 +65,58 @@
       <footer class="join-controls-strip">
         <span><kbd>WASD</kbd> Jalan</span>
         <span><kbd>E</kbd> Gedung / NPC</span>
-        <span><kbd>F</kbd> Memancing RNG</span>
-        <span><kbd>I</kbd> Tas &amp; Joran</span>
-        <span><kbd>Enter</kbd> Chat</span>
+        <span><kbd>F</kbd> Mancing RNG</span>
+        <span><kbd>I</kbd> Tas &amp; Fishdex</span>
+        <span><kbd>Q</kbd> Misi</span>
+        <span><kbd>1-6</kbd> Emote</span>
       </footer>
     </div>
   </section>
 
   <!-- Minimalist Dark-Mode Translucent Retro RPG HUD -->
   <div id="hud" class="hud hidden" aria-live="polite">
-    <!-- Top-Left Player Status, Coins, Rod & Zone Badge -->
-    <aside class="hud-panel hud-status">
-      <div class="hud-avatar-frame">
-        <canvas id="hud-avatar-canvas" width="36" height="45"></canvas>
-      </div>
-      <div class="hud-meta">
-        <div class="hud-name-row">
-          <span id="hud-player-name" class="hud-player-name">Warga</span>
-          <span id="hud-online-count" class="hud-online-pill">1 Online</span>
-          <span id="hud-coins" class="hud-coins-pill">0 Koin</span>
+    <!-- Top-Left Player Status, Level/XP, Coins, Rod, Toolbar & Active Quest -->
+    <div class="hud-top-left-stack">
+      <aside class="hud-panel hud-status">
+        <div class="hud-avatar-frame">
+          <canvas id="hud-avatar-canvas" width="36" height="45"></canvas>
         </div>
-        <div class="hud-loc-row">
-          <span id="hud-zone-name" class="hud-zone">Alun-Alun Kota Eldoria</span>
-          <span class="hud-sep">•</span>
-          <span id="hud-coords" class="hud-coords">1416, 1584</span>
+        <div class="hud-meta">
+          <div class="hud-name-row">
+            <span id="hud-player-name" class="hud-player-name">Warga</span>
+            <span id="hud-level-badge" class="hud-level-pill">Lv.1</span>
+            <span id="hud-online-count" class="hud-online-pill">1 Online</span>
+            <span id="hud-coins" class="hud-coins-pill">0 Koin</span>
+          </div>
+          <div class="hud-xp-bar" title="Progres XP Level">
+            <div id="hud-xp-fill" class="hud-xp-fill" style="width:0%"></div>
+          </div>
+          <div class="hud-loc-row">
+            <span id="hud-zone-name" class="hud-zone">Alun-Alun Kota Eldoria</span>
+            <span class="hud-sep">•</span>
+            <span id="hud-coords" class="hud-coords">1416, 1584</span>
+          </div>
+          <div class="hud-rod-row">
+            <span id="hud-rod-name" class="hud-rod-name">Joran Bambu Dermaga</span>
+          </div>
+          <div class="hud-toolbar">
+            <button id="hud-bag-btn" type="button" class="hud-mini-btn">Tas (0) [I]</button>
+            <button id="hud-quest-btn" type="button" class="hud-mini-btn">Misi [Q]</button>
+            <button id="hud-leaderboard-btn" type="button" class="hud-mini-btn">Skor [L]</button>
+            <button id="hud-mute-btn" type="button" class="hud-mini-btn hud-icon-btn" title="Efek Suara">🔊</button>
+          </div>
         </div>
-        <div class="hud-rod-row">
-          <span id="hud-rod-name" class="hud-rod-name">Joran Bambu Dermaga</span>
-          <button id="hud-bag-btn" type="button" class="hud-mini-btn">Tas (0) [I]</button>
-        </div>
-      </div>
-    </aside>
+      </aside>
 
-    <!-- Top-Right Adaptive Real-Time Mini-Map -->
+      <div class="hud-sub-pills">
+        <button id="hud-quest-tracker" type="button" class="hud-panel hud-quest-tracker">
+          <span id="hud-quest-text">Misi: Sapa Pemandu Kota (0/1)</span>
+        </button>
+        <span id="hud-buff-pill" class="hud-buff-pill hidden">☕ Speed +25%</span>
+      </div>
+    </div>
+
+    <!-- Top-Right Adaptive Real-Time Mini-Map & City Clock/Weather -->
     <aside class="hud-panel hud-minimap" aria-label="Mini-map real-time">
       <div class="minimap-header">
         <span id="minimap-title" class="minimap-title">PETA KOTA ELDORIA</span>
@@ -109,6 +128,10 @@
         <span><i class="dot dot-npc"></i>NPC</span>
         <span><i class="dot dot-pier"></i>Pancing</span>
         <span><i class="dot dot-other"></i>Pemain</span>
+      </div>
+      <div class="env-clock-row">
+        <span id="hud-time-text" class="env-time-text">☀️ 09:30 Pagi</span>
+        <button id="hud-env-cycle-btn" type="button" class="env-cycle-btn" title="Ganti Waktu / Cuaca Kota (Siang/Senja/Malam/Hujan)">⏳</button>
       </div>
     </aside>
 
@@ -123,7 +146,7 @@
       </div>
     </div>
 
-    <!-- Bottom-Center Contextual Quick Action Buttons (Door / Fish) -->
+    <!-- Bottom-Center Contextual Quick Action Buttons (Door / Indoor Object / Fish) -->
     <div class="hud-quick-actions">
       <button id="hud-door-btn" type="button" class="quick-action-btn quick-door hidden">
         Masuk Gedung [E]
@@ -172,7 +195,35 @@
       </div>
     </section>
 
-    <!-- Bottom-Center Retro RPG NPC Dialog Box (Local only) -->
+    <!-- Bottom-Right Synced Pixel Emote Bar -->
+    <div id="emote-bar" class="hud-panel emote-bar" aria-label="Bilah Emote">
+      <button type="button" class="emote-btn" data-emote="wave" title="Halo [1]">👋</button>
+      <button type="button" class="emote-btn" data-emote="heart" title="Suka [2]">❤️</button>
+      <button type="button" class="emote-btn" data-emote="laugh" title="Tawa [3]">😂</button>
+      <button type="button" class="emote-btn" data-emote="fish" title="Mancing [4]">🐟</button>
+      <button type="button" class="emote-btn" data-emote="coffee" title="Ngopi [5]">☕</button>
+      <button type="button" class="emote-btn" data-emote="star" title="Keren [6]">⭐</button>
+    </div>
+
+    <!-- Mobile / Touchscreen Virtual Controls (visible on coarse pointer / narrow screens) -->
+    <div id="mobile-controls" class="mobile-controls" aria-label="Kontrol Sentuh">
+      <div class="dpad">
+        <button type="button" class="dpad-btn dpad-up" data-key="KeyW">▲</button>
+        <div class="dpad-mid">
+          <button type="button" class="dpad-btn" data-key="KeyA">◀</button>
+          <button type="button" class="dpad-btn" data-key="KeyS">▼</button>
+          <button type="button" class="dpad-btn" data-key="KeyD">▶</button>
+        </div>
+      </div>
+      <div class="touch-actions">
+        <button id="touch-btn-e" type="button" class="touch-act-btn">E</button>
+        <button id="touch-btn-f" type="button" class="touch-act-btn touch-cyan">F</button>
+        <button id="touch-btn-i" type="button" class="touch-act-btn">Tas</button>
+        <button id="touch-btn-chat" type="button" class="touch-act-btn">Chat</button>
+      </div>
+    </div>
+
+    <!-- Bottom-Center Retro RPG NPC Dialog Box -->
     <section id="npc-dialog" class="hud-panel npc-dialog hidden" role="dialog" aria-label="Dialog NPC">
       <div class="npc-dialog-inner">
         <div class="npc-portrait-col">
@@ -210,15 +261,19 @@
       </div>
     </section>
 
-    <!-- Inventory Bag, Live RNG Drop Odds & Fishing Rod Upgrade Modal -->
-    <section id="bag-modal" class="bag-overlay hidden" role="dialog" aria-label="Tas Ikan dan Upgrade Joran">
+    <!-- Inventory Bag, Bait Shop, Rod Shop & Fishdex Encyclopedia Modal [I] -->
+    <section id="bag-modal" class="bag-overlay hidden" role="dialog" aria-label="Tas Ikan, Toko Joran, dan Fishdex">
       <div class="hud-panel bag-card">
         <header class="bag-header">
           <div>
-            <h2 class="bag-title">TAS IKAN &amp; TOKO JORAN</h2>
-            <p class="bag-subtitle">Jual tangkapan RNG untuk koin lalu upgrade joran demi peluang Epic &amp; Legendary lebih tinggi.</p>
+            <h2 class="bag-title">TAS IKAN, TOKO &amp; FISHDEX</h2>
+            <p class="bag-subtitle">Jual hasil pancing, beli umpan &amp; upgrade joran, atau lengkapi 15 spesies ikan Kota Eldoria!</p>
           </div>
-          <button id="bag-close-btn" type="button" class="npc-close-btn">× Esc</button>
+          <div class="bag-header-actions">
+            <button id="bag-tab-bag" type="button" class="tab-btn active">Tas &amp; Toko</button>
+            <button id="bag-tab-fishdex" type="button" class="tab-btn">Fishdex</button>
+            <button id="bag-close-btn" type="button" class="npc-close-btn">× Esc</button>
+          </div>
         </header>
 
         <div class="bag-stats-bar">
@@ -238,12 +293,12 @@
 
         <div class="bag-section">
           <div class="bag-section-head">
-            <span>PELUANG RNG SAAT INI (BERDASARKAN JORAN)</span>
+            <span>PELUANG RNG AKTIF (JORAN + UMPAN + WAKTU/CUACA)</span>
           </div>
           <div id="bag-rng-odds" class="bag-rng-odds"></div>
         </div>
 
-        <div class="bag-columns">
+        <div id="bag-pane-main" class="bag-columns">
           <div class="bag-section">
             <div class="bag-section-head">
               <span>KOLEKSI IKAN DI TAS</span>
@@ -252,13 +307,73 @@
             <div id="bag-fish-list" class="bag-fish-list"></div>
           </div>
 
-          <div class="bag-section">
-            <div class="bag-section-head">
-              <span>UPGRADE JORAN PANCING</span>
+          <div class="bag-shop-col">
+            <div class="bag-section">
+              <div class="bag-section-head"><span>UPGRADE JORAN</span></div>
+              <div id="bag-rods-list" class="bag-rods-list"></div>
             </div>
-            <div id="bag-rods-list" class="bag-rods-list"></div>
+            <div class="bag-section">
+              <div class="bag-section-head"><span>TOKO UMPAN (BAIT RNG)</span></div>
+              <div id="bag-baits-list" class="bag-rods-list"></div>
+            </div>
           </div>
         </div>
+
+        <div id="bag-pane-fishdex" class="bag-section hidden">
+          <div class="bag-section-head">
+            <span>ENSIKLOPEDIA SPESIES IKAN KOTA ELDORIA</span>
+            <span id="fishdex-count" class="fishdex-count">Terkumpul: 0 / 15 Spesies</span>
+          </div>
+          <div id="fishdex-grid" class="fishdex-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- City Quests & Level Progression Modal [Q] -->
+    <section id="quest-modal" class="bag-overlay hidden" role="dialog" aria-label="Misi Kota Eldoria">
+      <div class="hud-panel bag-card modal-compact">
+        <header class="bag-header">
+          <div>
+            <h2 class="bag-title">MISI KOTA ELDORIA</h2>
+            <p id="quest-level-summary" class="bag-subtitle">Level 1 • XP 0/100</p>
+          </div>
+          <button id="quest-close-btn" type="button" class="npc-close-btn">× Esc</button>
+        </header>
+        <div id="quest-list" class="quest-list"></div>
+      </div>
+    </section>
+
+    <!-- Live City Fishing Leaderboard Modal [L] -->
+    <section id="leaderboard-modal" class="bag-overlay hidden" role="dialog" aria-label="Papan Skor Pemancing Kota">
+      <div class="hud-panel bag-card modal-compact">
+        <header class="bag-header">
+          <div>
+            <h2 class="bag-title">PAPAN SKOR PEMANCING KOTA</h2>
+            <p class="bag-subtitle">Peringkat real-time tangkapan terbaik para warga Kota Eldoria.</p>
+          </div>
+          <button id="leaderboard-close-btn" type="button" class="npc-close-btn">× Esc</button>
+        </header>
+        <div id="leaderboard-list" class="leader-list"></div>
+      </div>
+    </section>
+
+    <!-- Playable Retro Arcade Cabinet Modal (Inside Pixel Zone Arcade) -->
+    <section id="arcade-modal" class="bag-overlay hidden" role="dialog" aria-label="Pixel Zone Arcade Mini-Game">
+      <div class="hud-panel bag-card modal-arcade">
+        <header class="bag-header">
+          <div>
+            <h2 class="bag-title">PIXEL ZONE — TANGKAP BINTANG</h2>
+            <p id="arcade-result-text" class="bag-subtitle">Tangkap bintang emas &amp; kristal cyan, hindari glitch merah!</p>
+          </div>
+          <button id="arcade-close-btn" type="button" class="npc-close-btn">× Esc</button>
+        </header>
+        <div class="arcade-hud-row">
+          <span id="arcade-score" class="arcade-pill">Skor: 0</span>
+          <span id="arcade-timer" class="arcade-pill arcade-cyan">20 dtk</span>
+          <span id="arcade-best" class="arcade-pill arcade-gold">Rekor: 0</span>
+        </div>
+        <canvas id="arcade-canvas" width="380" height="240" class="arcade-canvas"></canvas>
+        <button id="arcade-start-btn" type="button" class="btn-primary">Mulai Main!</button>
       </div>
     </section>
   </div>

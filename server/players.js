@@ -14,6 +14,7 @@ export const VALID_ROOMS = new Set([
   'interior_cityhall',
   'interior_mart',
   'interior_apartment',
+  'interior_arcade',
 ]);
 
 export const ALLOWED_COLORS = [
@@ -97,6 +98,16 @@ export function toPublicPlayer(player) {
   return pub;
 }
 
+const VALID_EMOTES = new Set(['wave', 'heart', 'laugh', 'fish', 'coffee', 'star']);
+
+export function sanitizeEmote(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (!VALID_EMOTES.has(raw.id)) return null;
+  const expiresAt = Number(raw.expiresAt);
+  if (!Number.isFinite(expiresAt) || expiresAt < Date.now() - 500) return null;
+  return { id: raw.id, expiresAt };
+}
+
 export function createPlayer(playerId, { nickname, color, transport = 'socket' }) {
   const slot = SPAWN_SLOTS[spawnCounter % SPAWN_SLOTS.length];
   spawnCounter += 1;
@@ -115,6 +126,7 @@ export function createPlayer(playerId, { nickname, color, transport = 'socket' }
     dir: 'up',
     moving: false,
     fishing: null,
+    emote: null,
     transport,
     joinedAt: now,
     lastSeen: now,
@@ -145,6 +157,7 @@ export function ensurePlayer(playerId, fallback = {}) {
     dir: fallback.dir || 'down',
     moving: Boolean(fallback.moving),
     fishing: sanitizeFishingState(fallback.fishing),
+    emote: sanitizeEmote(fallback.emote),
     transport: 'http',
     joinedAt: now,
     lastSeen: now,
@@ -176,6 +189,9 @@ export function updatePlayerMovement(playerId, payload) {
   player.moving = Boolean(payload?.moving);
   if (payload?.fishing !== undefined) {
     player.fishing = sanitizeFishingState(payload.fishing);
+  }
+  if (payload?.emote !== undefined) {
+    player.emote = sanitizeEmote(payload.emote);
   }
   player.lastSeen = Date.now();
   return player;

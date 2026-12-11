@@ -41,7 +41,7 @@ Gaya bicara: Bahasa Indonesia hangat, informatif, bergaya RPG perkotaan modern, 
         ],
       },
       buildings: {
-        text: 'Dekati pintu depan lalu tekan [E] untuk masuk! Ada Balai Kota di barat laut, Kafe Kopi Senja di timur (tempat Mina), Mart 24 & Toko Pancing di tenggara (tempat Dito), serta Apartemen Pelabuhan di tepi teluk barat daya.',
+        text: 'Dekati pintu depan lalu tekan [E] untuk masuk! Ada Balai Kota (barat laut), Kafe Kopi Senja (timur — tempat Mina & mesin kopi buff kecepatan!), Mart 24 (tenggara — tempat Dito), Apartemen Pelabuhan (barat daya), dan Pixel Zone Arcade (timur laut — bisa main mini-game arcade berhadiah koin!).',
         choices: [
           { label: 'Bagaimana cara memancing di pelabuhan?', next: 'fishing' },
           { label: 'Siapa saja warga yang ada di kota?', next: 'residents' },
@@ -208,7 +208,7 @@ Gaya bicara: Bahasa Indonesia santai, antusias soal memancing dan eksplorasi kot
         ],
       },
       rng_tips: {
-        text: 'Dua rahasia utama: pertama, saat tanda seru [!] muncul, tekan Space atau F tepat di zona EMAS (PERFECT) pada bar tarikan untuk bonus hoki +25%! Kedua, kumpulkan koin dari menjual ikan lalu upgrade joranmu di menu [I] Tas & Pancing.',
+        text: 'Tiga rahasia pemancing top: 1) Tekan Space/F di zona EMAS (PERFECT +25% RNG), 2) Pasang Umpan Udang atau Kristal Neon & upgrade joran di [I] Tas, 3) Memancing saat MALAM atau HUJAN memberi bonus hoki +10% sekaligus memunculkan ikan eksklusif Leviathan Kanal Neon!',
         choices: [
           { label: 'Ikan Legendary apa yang bisa ditangkap?', next: 'legendary' },
           { label: 'Kembali', next: 'start' },

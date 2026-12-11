@@ -1,7 +1,9 @@
 /**
- * Main entry point for Kota Eldoria — Urban 2D Pixel Art Open World Multiplayer RPG.
- * Coordinates procedural urban city + 4 enterable interiors, smooth door fade transitions,
- * RNG fishing minigame & inventory, 4-dir sliding AABB movement, quick chat, and NPC dialogs.
+ * Main entry point for Kota Eldoria v2.0 — Metro Living World Edition.
+ * Coordinates procedural 2880x2880 urban city + 5 enterable interiors,
+ * animated city traffic, Day/Sunset/Night + Rain cycles, RNG fishing + Bait + Fishdex,
+ * Quests/Level/XP, playable Pixel Zone Arcade mini-game, WebAudio chiptune SFX,
+ * synced multiplayer emotes, leaderboard, and mobile touch controls.
  */
 
 import { createAssetAtlas } from './pixelEngine.js';
@@ -12,6 +14,9 @@ import { NetworkClient } from './network.js';
 import { WorldRenderer } from './renderer.js';
 import { DialogUI } from './dialogUI.js';
 import { FishingController } from './fishing.js';
+import { SoundEngine } from './audio.js';
+import { QuestManager } from './quests.js';
+import { ArcadeMiniGame } from './arcade.js';
 
 const DEFAULT_COLORS = [
   { id: 'cobalt', name: 'Jaket Biru', hex: '#3b82f6' },
@@ -22,10 +27,11 @@ const DEFAULT_COLORS = [
   { id: 'coral', name: 'Jaket Koral', hex: '#e07a5f' },
 ];
 
-const PLAYER_SPEED = 182; // px/sec
+const EMOTE_KEYS = ['wave', 'heart', 'laugh', 'fish', 'coffee', 'star'];
+const BASE_PLAYER_SPEED = 182;
 
 function initGame() {
-  // 1. Build procedural pixel-matrix atlas, 2880x2880 urban city, and 4 enterable interiors
+  const sfx = new SoundEngine();
   const atlas = createAssetAtlas();
   const outdoorWorld = createWorld(atlas);
   const interiors = createInteriors(atlas);
@@ -58,6 +64,10 @@ function initGame() {
   const hudZoneEl = document.getElementById('hud-zone-name');
   const hudCoordsEl = document.getElementById('hud-coords');
   const hudOnlineEl = document.getElementById('hud-online-count');
+  const hudBuffEl = document.getElementById('hud-buff-pill');
+  const hudMuteBtn = document.getElementById('hud-mute-btn');
+  const hudTimeTextEl = document.getElementById('hud-time-text');
+  const hudWeatherToggleBtn = document.getElementById('hud-env-cycle-btn');
   const hudDoorBtn = document.getElementById('hud-door-btn');
   const hudFishBtn = document.getElementById('hud-fish-btn');
 
@@ -68,7 +78,65 @@ function initGame() {
 
   const renderer = new WorldRenderer(gameCanvas, minimapCanvas, outdoorWorld, atlas);
 
-  // Game runtime state
+  // Dynamic Day/Night & Weather State (starts at sunny morning 09:30, full 24h cycle = 240s)
+  const envState = {
+    gameMinutes: 9 * 60 + 30, // 0..1440
+    isNight: false,
+    nightStrength: 0,
+    sunsetStrength: 0,
+    isRaining: false,
+    rainTimer: 75,
+    timeLabel: '09:30 • Pagi',
+  };
+
+  function computeEnvLighting() {
+    const h = envState.gameMinutes / 60;
+    let sunset = 0;
+    let night = 0;
+
+    if (h >= 16.5 && h < 19.2) {
+      sunset = Math.sin(((h - 16.5) / 2.7) * Math.PI);
+      night = Math.max(0, (h - 17.8) / 1.4);
+    } else if (h >= 19.2 || h < 5.0) {
+      night = 1;
+    } else if (h >= 5.0 && h < 7.0) {
+      night = 1 - (h - 5.0) / 2.0;
+      sunset = Math.sin(((h - 5.0) / 2.0) * Math.PI) * 0.65;
+    }
+
+    envState.sunsetStrength = Math.max(0, Math.min(1, sunset));
+    envState.nightStrength = Math.max(0, Math.min(1, night));
+    envState.isNight = night >= 0.45;
+
+    const hh = String(Math.floor(h) % 24).padStart(2, '0');
+    const mm = String(Math.floor(envState.gameMinutes % 60)).padStart(2, '0');
+    const period =
+      h >= 5 && h < 11 ? 'Pagi' : h >= 11 && h < 16.5 ? 'Siang' : h >= 16.5 && h < 19 ? 'Senja' : 'Malam';
+    const icon = envState.isRaining ? '🌧️' : envState.isNight ? '🌙' : period === 'Senja' ? '🌆' : '☀️';
+    const bonus = envState.isNight || envState.isRaining ? ' • +RNG' : '';
+    envState.timeLabel = `${icon} ${hh}:${mm} ${period}${envState.isRaining ? ' (Hujan)' : ''}${bonus}`;
+  }
+
+  function updateEnvironment(dt) {
+    // 6 in-game minutes per real second (~4 real minutes per full 24h day)
+    envState.gameMinutes = (envState.gameMinutes + dt * 6) % 1440;
+    envState.rainTimer -= dt;
+    if (envState.rainTimer <= 0) {
+      envState.isRaining = !envState.isRaining;
+      envState.rainTimer = envState.isRaining ? 42 : 85;
+      if (localPlayer) {
+        appendChatLog({
+          text: envState.isRaining
+            ? '🌧️ Hujan gerimis turun di Kota Eldoria! Peluang ikan langka & eksklusif meningkat!'
+            : '☀️ Hujan reda, langit Kota Eldoria kembali cerah.',
+          isSystem: true,
+        });
+      }
+    }
+    computeEnvLighting();
+  }
+
+  // Runtime state
   let localPlayer = null;
   let currentRoom = 'outdoor';
   let colors = DEFAULT_COLORS;
@@ -76,13 +144,15 @@ function initGame() {
   let chatActive = false;
   let nearestNpc = null;
   let nearestDoor = null;
+  let nearestObject = null;
   let fishSpot = null;
+  let speedBoostUntil = 0;
+  let lastRestBonusAt = 0;
   const pressedKeys = new Set();
 
-  // Smooth fade transition between outdoor city and indoor building rooms
   const transition = {
     active: false,
-    phase: 'none', // 'out' | 'in' | 'none'
+    phase: 'none',
     alpha: 0,
     pendingDoor: null,
   };
@@ -111,15 +181,14 @@ function initGame() {
     }
 
     chatLogEl.appendChild(item);
-    while (chatLogEl.children.length > 45) {
+    while (chatLogEl.children.length > 48) {
       chatLogEl.removeChild(chatLogEl.firstChild);
     }
     chatLogEl.scrollTop = chatLogEl.scrollHeight;
   }
 
   function updateOnlineCounter() {
-    const count = network.getOnlineCount();
-    hudOnlineEl.textContent = `${count} Online`;
+    hudOnlineEl.textContent = `${network.getOnlineCount()} Online`;
   }
 
   function drawHudAvatar(colorHex) {
@@ -128,6 +197,62 @@ function initGame() {
     const sprite = atlas.getPlayerSprites(colorHex).down[0];
     hudAvatarCtx.drawImage(sprite, 0, 0, hudAvatarCanvas.width, hudAvatarCanvas.height);
   }
+
+  function updateMuteIcon() {
+    if (hudMuteBtn) {
+      hudMuteBtn.textContent = sfx.muted ? '🔇' : '🔊';
+      hudMuteBtn.title = sfx.muted ? 'Aktifkan Efek Suara' : 'Bisukan Efek Suara';
+    }
+  }
+  updateMuteIcon();
+  hudMuteBtn?.addEventListener('click', () => {
+    sfx.toggleMute();
+    updateMuteIcon();
+  });
+
+  // Cycle time/weather preview button on clock strip (lets players enjoy Dusk/Night/Rain anytime!)
+  let envPresetIdx = 0;
+  hudWeatherToggleBtn?.addEventListener('click', () => {
+    sfx.playUiClick();
+    envPresetIdx = (envPresetIdx + 1) % 4;
+    if (envPresetIdx === 0) {
+      envState.gameMinutes = 10 * 60;
+      envState.isRaining = false;
+    } else if (envPresetIdx === 1) {
+      envState.gameMinutes = 17 * 60 + 40;
+      envState.isRaining = false;
+    } else if (envPresetIdx === 2) {
+      envState.gameMinutes = 21 * 60 + 30;
+      envState.isRaining = false;
+    } else {
+      envState.gameMinutes = 22 * 60 + 15;
+      envState.isRaining = true;
+    }
+    envState.rainTimer = 60;
+    computeEnvLighting();
+    if (hudTimeTextEl) hudTimeTextEl.textContent = envState.timeLabel;
+  });
+
+  // Quests & Level/XP Manager
+  const quests = new QuestManager({
+    sfx,
+    onSystemMessage: (text) => appendChatLog({ text, isSystem: true }),
+    onRewardClaimed: ({ coins, xp, title }) => {
+      fishing.addCoins(coins);
+      if (localPlayer) {
+        renderer.addFloatingText(localPlayer.x, localPlayer.y - 68, `+${coins} Koin • +${xp} XP`, '#ffe58f');
+      }
+      appendChatLog({
+        text: `Hadiah misi "${title}" diklaim: +${coins} Koin & +${xp} XP!`,
+        isAnnouncement: true,
+      });
+    },
+    onLevelUp: (newLevel) => {
+      if (localPlayer) {
+        renderer.addFloatingText(localPlayer.x, localPlayer.y - 86, `★ LEVEL ${newLevel}! ★`, '#5eead4');
+      }
+    },
+  });
 
   // NPC Dialog Controller
   const dialogUI = new DialogUI({
@@ -139,10 +264,12 @@ function initGame() {
     },
   });
 
-  // RNG Fishing Controller
+  // RNG Fishing Controller v2.0
   const fishing = new FishingController({
     atlas,
+    sfx,
     getPlayerInfo: () => localPlayer,
+    getEnvState: () => envState,
     onSystemMessage: (text) => appendChatLog({ text, isSystem: true }),
     onStateChange: (fishingPayload, facingDir) => {
       if (!localPlayer) return;
@@ -151,18 +278,125 @@ function initGame() {
       localPlayer.fishing = fishingPayload;
       network.sendMovement(localPlayer, true);
     },
+    onFishCaught: (caught) => {
+      quests.onFishCaught(caught);
+      quests.addXp(caught.xp || 15);
+      if (localPlayer) {
+        renderer.addFloatingText(
+          localPlayer.x,
+          localPlayer.y - 68,
+          `+${caught.coins} Koin • +${caught.xp || 15} XP`,
+          caught.rarityColor || '#ffe58f'
+        );
+      }
+    },
+    onRodUpgraded: (tier) => {
+      quests.onRodUpgraded(tier);
+    },
   });
+
+  // Playable Retro Arcade Mini-Game inside Pixel Zone Arcade
+  const arcadeGame = new ArcadeMiniGame({
+    sfx,
+    onFinish: ({ score, coins, xp }) => {
+      fishing.addCoins(coins);
+      quests.addXp(xp);
+      if (localPlayer) {
+        renderer.addFloatingText(localPlayer.x, localPlayer.y - 68, `Arcade +${coins} Koin!`, '#5eead4');
+      }
+      appendChatLog({
+        text: `Skor Pixel Zone Arcade: ${score} → Mendapat +${coins} Koin & +${xp} XP!`,
+        isSystem: true,
+      });
+    },
+  });
+
+  function isAnyModalOpen() {
+    return (
+      dialogUI.isOpen ||
+      fishing.isBagOpen ||
+      fishing.isLeaderboardOpen ||
+      quests.isModalOpen ||
+      arcadeGame.isOpen
+    );
+  }
+
+  function closeAllModals() {
+    dialogUI.close();
+    fishing.closeBag();
+    fishing.closeLeaderboard();
+    quests.closeModal();
+    arcadeGame.close();
+  }
+
+  // Trigger Synced Pixel Emote
+  function triggerEmote(emoteId) {
+    if (!localPlayer || isAnyModalOpen() || chatActive) return;
+    localPlayer.emote = { id: emoteId, expiresAt: Date.now() + 3400 };
+    sfx.playEmote();
+    network.sendMovement(localPlayer, true);
+  }
+
+  document.querySelectorAll('.emote-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.emote;
+      if (id) triggerEmote(id);
+    });
+  });
+
+  // Trigger Indoor Station Interaction ([E])
+  function interactWithObject(obj) {
+    if (!obj || !localPlayer) return;
+    if (obj.action === 'coffee') {
+      speedBoostUntil = performance.now() + 60000;
+      localPlayer.speedBoost = true;
+      sfx.playCoffeeBuff();
+      triggerEmote('coffee');
+      renderer.addFloatingText(localPlayer.x, localPlayer.y - 68, '☕ Speed +25% (60 dtk)!', '#f5c84c');
+      appendChatLog({
+        text: 'Menikmati Espresso Kafe Kopi Senja! Kecepatan jalan meningkat +25% selama 60 detik.',
+        isSystem: true,
+      });
+    } else if (obj.action === 'play_arcade') {
+      pressedKeys.clear();
+      sfx.playUiClick();
+      arcadeGame.open();
+    } else if (obj.action === 'leaderboard') {
+      pressedKeys.clear();
+      sfx.playUiClick();
+      fishing.openLeaderboard();
+    } else if (obj.action === 'open_bag') {
+      pressedKeys.clear();
+      sfx.playUiClick();
+      fishing.openBag();
+    } else if (obj.action === 'rest') {
+      sfx.playCoffeeBuff();
+      triggerEmote('heart');
+      const nowMs = performance.now();
+      if (nowMs - lastRestBonusAt > 45000) {
+        lastRestBonusAt = nowMs;
+        quests.addXp(15);
+        renderer.addFloatingText(localPlayer.x, localPlayer.y - 68, '❤️ Segar kembali! +15 XP', '#fb7185');
+      } else {
+        renderer.addFloatingText(localPlayer.x, localPlayer.y - 68, '❤️ Nyaman sekali!', '#fb7185');
+      }
+      appendChatLog({ text: 'Beristirahat sejenak di Apartemen Pelabuhan.', isSystem: true });
+    }
+  }
 
   chatHintEl.addEventListener('click', () => openChatInput());
 
   hudDoorBtn?.addEventListener('click', () => {
-    if (nearestDoor && !transition.active && !dialogUI.isOpen && !fishing.isFishing()) {
+    if (transition.active || isAnyModalOpen() || fishing.isFishing()) return;
+    if (nearestObject) {
+      interactWithObject(nearestObject);
+    } else if (nearestDoor) {
       startRoomTransition(nearestDoor);
     }
   });
 
   hudFishBtn?.addEventListener('click', () => {
-    if (fishSpot && !fishing.isFishing() && !dialogUI.isOpen && !transition.active) {
+    if (fishSpot && !fishing.isFishing() && !isAnyModalOpen() && !transition.active) {
       pressedKeys.clear();
       fishing.startFishing(fishSpot);
     }
@@ -199,16 +433,11 @@ function initGame() {
       }),
     onLocalSpeech: (text, expiresAt) => {
       if (localPlayer) {
-        localPlayer.speechBubble = {
-          text,
-          createdAt: performance.now(),
-          expiresAt,
-        };
+        localPlayer.speechBubble = { text, createdAt: performance.now(), expiresAt };
       }
     },
   });
 
-  // Build Color Swatch Picker immediately
   function renderColorSwatches() {
     colorPickerEl.innerHTML = '';
     colors.forEach((c) => {
@@ -226,6 +455,7 @@ function initGame() {
 
       btn.addEventListener('click', () => {
         selectedColor = c.hex;
+        sfx.playUiClick();
         renderColorSwatches();
       });
 
@@ -234,12 +464,13 @@ function initGame() {
   }
   renderColorSwatches();
 
-  // Room Transition Helper (Outdoor City <-> Enterable Indoor Rooms)
+  // Room Transition Helper
   function startRoomTransition(door) {
     if (!door || !localPlayer || transition.active) return;
     pressedKeys.clear();
     fishing.cancel(true);
-    fishing.closeBag();
+    closeAllModals();
+    sfx.playDoor();
     transition.active = true;
     transition.phase = 'out';
     transition.alpha = 0;
@@ -266,6 +497,7 @@ function initGame() {
     }
 
     hudZoneEl.textContent = targetSpace.getZoneName(localPlayer.x, localPlayer.y);
+    quests.onEnterRoom(targetRoom);
     appendChatLog({
       text:
         targetRoom === 'outdoor'
@@ -311,10 +543,7 @@ function initGame() {
     joinBtn.textContent = 'Memasuki Kota...';
 
     try {
-      const selfData = await network.joinGame({
-        nickname,
-        color: selectedColor,
-      });
+      const selfData = await network.joinGame({ nickname, color: selectedColor });
 
       currentRoom = selfData.room || 'outdoor';
       localPlayer = {
@@ -327,6 +556,8 @@ function initGame() {
         dir: selfData.dir || 'up',
         moving: false,
         fishing: null,
+        emote: null,
+        speedBoost: false,
         animTime: 0,
         speechBubble: null,
       };
@@ -334,6 +565,7 @@ function initGame() {
       hudNameEl.textContent = localPlayer.nickname;
       drawHudAvatar(localPlayer.color);
       updateOnlineCounter();
+      sfx.playQuestClaim();
 
       joinScreen.classList.add('hidden');
       hudEl.classList.remove('hidden');
@@ -341,18 +573,17 @@ function initGame() {
       gameCanvas.focus();
 
       appendChatLog({
-        text: `Selamat datang di Kota Eldoria, ${localPlayer.nickname}! [E] Masuk gedung / Bicara NPC, [F] Memancing di dermaga, [I] Tas & Joran.`,
+        text: `Selamat datang di Kota Eldoria, ${localPlayer.nickname}! [E] Gedung/NPC • [F] Memancing • [I] Tas/Fishdex • [Q] Misi • [1-6] Emote.`,
         isSystem: true,
       });
     } catch (err) {
-      joinErrorEl.textContent =
-        err?.message || 'Tidak bisa terhubung ke server. Coba klik lagi.';
+      joinErrorEl.textContent = err?.message || 'Tidak bisa terhubung ke server. Coba klik lagi.';
       joinBtn.disabled = false;
       joinBtn.textContent = 'Masuk ke Kota';
     }
   });
 
-  // Connect Socket.io & fetch config asynchronously (non-blocking)
+  // Connect & fetch catalog asynchronously
   network.connect();
   fetch('./api/config')
     .then((resp) => (resp.ok ? resp.json() : null))
@@ -360,17 +591,17 @@ function initGame() {
       if (!cfg) return;
       if (Array.isArray(cfg.colors) && cfg.colors.length > 0) {
         colors = cfg.colors;
-        if (!colors.some((c) => c.hex === selectedColor)) {
-          selectedColor = colors[0].hex;
-        }
+        if (!colors.some((c) => c.hex === selectedColor)) selectedColor = colors[0].hex;
         renderColorSwatches();
       }
       if (Array.isArray(cfg.npcs) && cfg.npcs.length > 0 && npcManager.npcs.length === 0) {
         npcManager.loadFromData(cfg.npcs);
       }
-      if (Array.isArray(cfg.rods)) {
-        fishing.setRodsCatalog(cfg.rods);
-      }
+      fishing.setCatalog({
+        rods: cfg.rods,
+        baits: cfg.baits,
+        fishCatalog: cfg.fishCatalog,
+      });
     })
     .catch((err) => {
       console.warn('[Init] Menggunakan konfigurasi default:', err);
@@ -378,7 +609,7 @@ function initGame() {
 
   // Quick Chat Helpers
   function openChatInput() {
-    if (!localPlayer || dialogUI.isOpen || fishing.isBagOpen) return;
+    if (!localPlayer || isAnyModalOpen()) return;
     chatActive = true;
     pressedKeys.clear();
     chatInputWrap.classList.remove('hidden');
@@ -392,6 +623,7 @@ function initGame() {
     const msg = chatInput.value.trim();
     if (shouldSend && msg) {
       network.sendChat(msg);
+      sfx.playUiClick();
     }
     chatActive = false;
     chatInput.value = '';
@@ -401,11 +633,57 @@ function initGame() {
     gameCanvas.focus();
   }
 
+  function triggerPrimaryInteract() {
+    if (!localPlayer || transition.active || isAnyModalOpen() || fishing.isFishing()) return;
+    if (nearestNpc) {
+      pressedKeys.clear();
+      localPlayer.moving = false;
+      network.sendMovement(localPlayer, true);
+      npcManager.setTalkingNpc(nearestNpc.id, localPlayer);
+      quests.onTalkNpc(nearestNpc.id);
+      sfx.playUiClick();
+      hudEl.classList.add('dialog-open');
+      dialogUI.open(nearestNpc);
+      return;
+    }
+    if (nearestObject) {
+      interactWithObject(nearestObject);
+      return;
+    }
+    if (nearestDoor) {
+      startRoomTransition(nearestDoor);
+    }
+  }
+
+  // Mobile / Touch Controls Binding
+  document.querySelectorAll('.dpad-btn').forEach((btn) => {
+    const code = btn.dataset.key;
+    const press = (e) => {
+      e.preventDefault();
+      pressedKeys.add(code);
+    };
+    const release = (e) => {
+      e.preventDefault();
+      pressedKeys.delete(code);
+    };
+    btn.addEventListener('pointerdown', press);
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointerleave', release);
+    btn.addEventListener('pointercancel', release);
+  });
+
+  document.getElementById('touch-btn-e')?.addEventListener('click', () => triggerPrimaryInteract());
+  document.getElementById('touch-btn-f')?.addEventListener('click', () => {
+    if (fishing.isFishing()) fishing.attemptReel();
+    else if (currentRoom === 'outdoor' && fishSpot) fishing.startFishing(fishSpot);
+  });
+  document.getElementById('touch-btn-i')?.addEventListener('click', () => fishing.toggleBag());
+  document.getElementById('touch-btn-chat')?.addEventListener('click', () => openChatInput());
+
   // Global Keyboard Controls
   window.addEventListener('keydown', (e) => {
     if (!localPlayer || transition.active) return;
 
-    // 1. Active Quick Chat
     if (chatActive) {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -417,7 +695,8 @@ function initGame() {
       return;
     }
 
-    // 2. Active NPC Dialog
+    if (arcadeGame.isOpen) return;
+
     if (dialogUI.isOpen) {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -440,16 +719,30 @@ function initGame() {
       return;
     }
 
-    // 3. Active Bag / Rod Upgrade Modal
-    if (fishing.isBagOpen) {
-      if (e.key === 'Escape' || e.key === 'i' || e.key === 'I') {
+    if (fishing.isBagOpen || fishing.isLeaderboardOpen || quests.isModalOpen) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeAllModals();
+        return;
+      }
+      if ((e.key === 'i' || e.key === 'I') && fishing.isBagOpen) {
         e.preventDefault();
         fishing.closeBag();
+        return;
+      }
+      if ((e.key === 'q' || e.key === 'Q') && quests.isModalOpen) {
+        e.preventDefault();
+        quests.closeModal();
+        return;
+      }
+      if ((e.key === 'l' || e.key === 'L') && fishing.isLeaderboardOpen) {
+        e.preventDefault();
+        fishing.closeLeaderboard();
+        return;
       }
       return;
     }
 
-    // 4. Active Fishing Minigame
     if (fishing.isFishing()) {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -464,7 +757,6 @@ function initGame() {
       return;
     }
 
-    // 5. Normal Exploration Controls
     if (e.key === 'Enter') {
       e.preventDefault();
       openChatInput();
@@ -474,7 +766,24 @@ function initGame() {
     if (e.key === 'i' || e.key === 'I') {
       e.preventDefault();
       pressedKeys.clear();
+      sfx.playUiClick();
       fishing.toggleBag();
+      return;
+    }
+
+    if (e.key === 'q' || e.key === 'Q') {
+      e.preventDefault();
+      pressedKeys.clear();
+      sfx.playUiClick();
+      quests.toggleModal();
+      return;
+    }
+
+    if (e.key === 'l' || e.key === 'L') {
+      e.preventDefault();
+      pressedKeys.clear();
+      sfx.playUiClick();
+      fishing.toggleLeaderboard();
       return;
     }
 
@@ -488,21 +797,17 @@ function initGame() {
     }
 
     if (e.key === 'e' || e.key === 'E') {
-      if (nearestNpc) {
-        e.preventDefault();
-        pressedKeys.clear();
-        localPlayer.moving = false;
-        network.sendMovement(localPlayer, true);
-        npcManager.setTalkingNpc(nearestNpc.id, localPlayer);
-        hudEl.classList.add('dialog-open');
-        dialogUI.open(nearestNpc);
-        return;
-      }
-      if (nearestDoor) {
-        e.preventDefault();
-        startRoomTransition(nearestDoor);
-        return;
-      }
+      e.preventDefault();
+      triggerPrimaryInteract();
+      return;
+    }
+
+    // Quick Emotes (keys 1..6 when exploring)
+    const emoteIdx = Number(e.key) - 1;
+    if (emoteIdx >= 0 && emoteIdx < EMOTE_KEYS.length) {
+      e.preventDefault();
+      triggerEmote(EMOTE_KEYS[emoteIdx]);
+      return;
     }
 
     const code = e.code;
@@ -521,26 +826,18 @@ function initGame() {
     }
   });
 
-  window.addEventListener('keyup', (e) => {
-    pressedKeys.delete(e.code);
-  });
+  window.addEventListener('keyup', (e) => pressedKeys.delete(e.code));
+  window.addEventListener('blur', () => pressedKeys.clear());
+  window.addEventListener('resize', () => renderer.resize());
 
-  window.addEventListener('blur', () => {
-    pressedKeys.clear();
-  });
-
-  window.addEventListener('resize', () => {
-    renderer.resize();
-  });
-
-  function findNearestDoor(space, player) {
-    if (!player || !space?.doors) return null;
+  function findNearestTarget(list, player) {
+    if (!player || !Array.isArray(list)) return null;
     let best = null;
     let bestDist = Infinity;
-    for (const d of space.doors) {
-      const dist = Math.hypot(player.x - d.x, player.y - d.y);
-      if (dist <= (d.radius || 64) && dist < bestDist) {
-        best = d;
+    for (const item of list) {
+      const dist = Math.hypot(player.x - item.x, player.y - item.y);
+      if (dist <= (item.radius || 64) && dist < bestDist) {
+        best = item;
         bestDist = dist;
       }
     }
@@ -557,8 +854,14 @@ function initGame() {
     if (localPlayer.speechBubble && now >= localPlayer.speechBubble.expiresAt) {
       localPlayer.speechBubble = null;
     }
+    if (localPlayer.emote && Date.now() >= localPlayer.emote.expiresAt) {
+      localPlayer.emote = null;
+      network.sendMovement(localPlayer, true);
+    }
 
-    if (dialogUI.isOpen || chatActive || fishing.isFishing() || fishing.isBagOpen || transition.active) {
+    localPlayer.speedBoost = now < speedBoostUntil;
+
+    if (isAnyModalOpen() || chatActive || fishing.isFishing() || transition.active) {
       if (localPlayer.moving) {
         localPlayer.moving = false;
         network.sendMovement(localPlayer, true);
@@ -586,8 +889,9 @@ function initGame() {
         localPlayer.dir = iy > 0 ? 'down' : 'up';
       }
 
-      const nextX = localPlayer.x + ix * PLAYER_SPEED * dt;
-      const nextY = localPlayer.y + iy * PLAYER_SPEED * dt;
+      const speed = localPlayer.speedBoost ? BASE_PLAYER_SPEED * 1.25 : BASE_PLAYER_SPEED;
+      const nextX = localPlayer.x + ix * speed * dt;
+      const nextY = localPlayer.y + iy * speed * dt;
 
       let actuallyMoved = false;
       if (
@@ -625,8 +929,7 @@ function initGame() {
     const walkCycle = Math.floor(t * 6) % 4;
     const frame = walkCycle === 0 ? 1 : walkCycle === 2 ? 2 : 0;
 
-    const img = sprites[dir][frame];
-    previewCtx.drawImage(img, 12, 4, 72, 90);
+    previewCtx.drawImage(sprites[dir][frame], 12, 4, 72, 90);
   }
 
   function frame(now) {
@@ -636,16 +939,30 @@ function initGame() {
 
     const activeSpace = getSpace(currentRoom);
 
+    updateEnvironment(dt);
     updateTransition(dt);
     updateLocalPlayer(dt, now, activeSpace);
     fishing.update(dt);
     network.updateRemotePlayers(dt);
     npcManager.update(dt, localPlayer, currentRoom);
+
+    // Update polite urban traffic in outdoor city
+    const outdoorActors = [
+      ...npcManager.getNpcsInRoom('outdoor'),
+      ...network.getRemotePlayersInRoom('outdoor'),
+      ...(localPlayer && currentRoom === 'outdoor' ? [localPlayer] : []),
+    ];
+    outdoorWorld.updateTraffic(dt, outdoorActors);
+
     renderer.updateCamera(activeSpace, localPlayer, dt, elapsed);
-    renderer.updateParticles(dt);
+    renderer.updateParticles(dt, currentRoom === 'outdoor' && envState.isRaining);
 
     nearestNpc = localPlayer ? npcManager.findNearestInteractable(localPlayer, currentRoom) : null;
-    nearestDoor = localPlayer ? findNearestDoor(activeSpace, localPlayer) : null;
+    nearestObject =
+      localPlayer && currentRoom !== 'outdoor'
+        ? findNearestTarget(activeSpace.interactables, localPlayer)
+        : null;
+    nearestDoor = localPlayer ? findNearestTarget(activeSpace.doors, localPlayer) : null;
     fishSpot =
       localPlayer && currentRoom === 'outdoor'
         ? outdoorWorld.findFishableWater(localPlayer.x, localPlayer.y)
@@ -653,15 +970,22 @@ function initGame() {
 
     // Update contextual bottom-center action buttons
     if (hudDoorBtn) {
-      if (nearestDoor && !nearestNpc && !dialogUI.isOpen && !fishing.isFishing() && !transition.active) {
-        hudDoorBtn.classList.remove('hidden');
-        hudDoorBtn.textContent = `${nearestDoor.label} [E]`;
+      if (!nearestNpc && !isAnyModalOpen() && !fishing.isFishing() && !transition.active) {
+        if (nearestObject) {
+          hudDoorBtn.classList.remove('hidden');
+          hudDoorBtn.textContent = `${nearestObject.label} [E]`;
+        } else if (nearestDoor) {
+          hudDoorBtn.classList.remove('hidden');
+          hudDoorBtn.textContent = `${nearestDoor.label} [E]`;
+        } else {
+          hudDoorBtn.classList.add('hidden');
+        }
       } else {
         hudDoorBtn.classList.add('hidden');
       }
     }
     fishing.setFishButtonAvailable(
-      !dialogUI.isOpen && !transition.active && !nearestNpc ? fishSpot : null
+      !isAnyModalOpen() && !transition.active && !nearestNpc ? fishSpot : null
     );
 
     renderer.render({
@@ -671,9 +995,11 @@ function initGame() {
       npcs: npcManager.getNpcsInRoom(currentRoom),
       nearestNpc,
       nearestDoor,
+      nearestObject,
       fishSpot,
       isFishing: fishing.isFishing(),
       dialogOpen: dialogUI.isOpen,
+      envState,
       fadeAlpha: transition.alpha,
       elapsed,
       now,
@@ -682,10 +1008,22 @@ function initGame() {
     renderJoinCharacterPreview(elapsed);
 
     hudTick += dt;
-    if (localPlayer && hudTick >= 0.16) {
+    if (hudTick >= 0.2) {
       hudTick = 0;
-      hudCoordsEl.textContent = `${Math.round(localPlayer.x)}, ${Math.round(localPlayer.y)}`;
-      hudZoneEl.textContent = activeSpace.getZoneName(localPlayer.x, localPlayer.y);
+      if (hudTimeTextEl) hudTimeTextEl.textContent = envState.timeLabel;
+      if (localPlayer) {
+        hudCoordsEl.textContent = `${Math.round(localPlayer.x)}, ${Math.round(localPlayer.y)}`;
+        hudZoneEl.textContent = activeSpace.getZoneName(localPlayer.x, localPlayer.y);
+        if (hudBuffEl) {
+          const boostSec = Math.ceil((speedBoostUntil - now) / 1000);
+          if (boostSec > 0) {
+            hudBuffEl.textContent = `☕ Speed +25% (${boostSec}d)`;
+            hudBuffEl.classList.remove('hidden');
+          } else {
+            hudBuffEl.classList.add('hidden');
+          }
+        }
+      }
     }
 
     requestAnimationFrame(frame);

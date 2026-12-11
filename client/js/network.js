@@ -113,6 +113,9 @@ export class NetworkClient {
       if (update.fishing !== undefined) {
         remote.fishing = update.fishing;
       }
+      if (update.emote !== undefined) {
+        remote.emote = update.emote;
+      }
       remote.lastUpdateAt = performance.now();
     });
 
@@ -360,6 +363,7 @@ export class NetworkClient {
       existing.dir = p.dir || existing.dir;
       existing.moving = Boolean(p.moving);
       existing.fishing = p.fishing ?? null;
+      existing.emote = p.emote ?? null;
       existing.lastUpdateAt = performance.now();
       return;
     }
@@ -375,6 +379,7 @@ export class NetworkClient {
       dir: p.dir || 'down',
       moving: Boolean(p.moving),
       fishing: p.fishing ?? null,
+      emote: p.emote ?? null,
       animTime: Math.random() * 2,
       lastUpdateAt: performance.now(),
       speechBubble: null,
@@ -389,6 +394,7 @@ export class NetworkClient {
     const fishingKey = player.fishing
       ? `${player.fishing.phase}:${player.fishing.bobberX}:${player.fishing.bobberY}`
       : '';
+    const emoteKey = player.emote ? `${player.emote.id}:${player.emote.expiresAt}` : '';
     const movedEnough =
       Math.abs(player.x - this.lastSentState.x) > 0.6 ||
       Math.abs(player.y - this.lastSentState.y) > 0.6;
@@ -396,7 +402,8 @@ export class NetworkClient {
       player.dir !== this.lastSentState.dir ||
       player.moving !== this.lastSentState.moving ||
       (player.room || 'outdoor') !== this.lastSentState.room ||
-      fishingKey !== this.lastSentState.fishingKey;
+      fishingKey !== this.lastSentState.fishingKey ||
+      emoteKey !== this.lastSentState.emoteKey;
 
     if (!force && !stateChanged && (!movedEnough || now - this.lastSendTime < minInterval)) {
       return;
@@ -410,6 +417,7 @@ export class NetworkClient {
       moving: player.moving,
       room: player.room || 'outdoor',
       fishingKey,
+      emoteKey,
     };
 
     const payload = {
@@ -419,6 +427,7 @@ export class NetworkClient {
       dir: player.dir,
       moving: player.moving,
       fishing: player.fishing || null,
+      emote: player.emote || null,
     };
 
     if (this.mode === 'socket' && this.socket?.connected) {

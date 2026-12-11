@@ -28,7 +28,15 @@ import {
 } from './players.js';
 import { getPublicNpcs } from './npcs.js';
 import { generateNpcReply } from './npcChat.js';
-import { FISH_CATALOG, RARITIES, ROD_TIERS, rollFishingCatch } from './fishing.js';
+import {
+  BAIT_TYPES,
+  FISH_CATALOG,
+  RARITIES,
+  ROD_TIERS,
+  getLeaderboard,
+  recordLeaderboardEntry,
+  rollFishingCatch,
+} from './fishing.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -52,7 +60,6 @@ const io = new SocketIOServer(server, {
 app.use(express.json({ limit: '64kb' }));
 app.use(express.text({ type: 'text/plain', limit: '16kb' }));
 
-// On Vercel serverless, prevent 404 console error for /socket.io/socket.io.js so client switches cleanly to HTTP sync
 if (IS_VERCEL) {
   app.get('/socket.io/socket.io.js', (_req, res) => {
     res.type('application/javascript').send('/* Vercel serverless mode: automatic HTTP sync active */');
@@ -74,6 +81,7 @@ app.get('/api/config', (_req, res) => {
     colors: ALLOWED_COLORS,
     npcs: getPublicNpcs(),
     rods: ROD_TIERS,
+    baits: BAIT_TYPES,
     rarities: RARITIES,
     fishCatalog: FISH_CATALOG,
     geminiEnabled: Boolean(process.env.GEMINI_API_KEY?.trim()),
@@ -82,6 +90,10 @@ app.get('/api/config', (_req, res) => {
 
 app.get('/api/npcs', (_req, res) => {
   res.json({ npcs: getPublicNpcs() });
+});
+
+app.get('/api/leaderboard', (_req, res) => {
+  res.json({ ok: true, entries: getLeaderboard(12) });
 });
 
 app.post('/api/npc-chat', async (req, res) => {
@@ -97,29 +109,52 @@ app.post('/api/npc-chat', async (req, res) => {
 });
 
 // =========================================================================
-// RNG Fishing API
+// RNG Fishing API v2.0 (Bait + Streak + Night/Rain + Leaderboard)
 // =========================================================================
 
 app.get('/api/fishing/catalog', (_req, res) => {
   res.json({
     rods: ROD_TIERS,
+    baits: BAIT_TYPES,
     rarities: RARITIES,
     fishCatalog: FISH_CATALOG,
   });
 });
 
 app.post('/api/fishing/catch', (req, res) => {
-  const { playerId, playerName, rodTier, timingQuality, spotName } = req.body ?? {};
+  const {
+    playerId,
+    playerName,
+    playerColor,
+    rodTier,
+    baitId,
+    timingQuality,
+    streak,
+    isNight,
+    isRaining,
+    spotName,
+  } = req.body ?? {};
+
   const result = rollFishingCatch({
     rodTier: Number(rodTier) || 1,
+    baitId: baitId || 'none',
     timingQuality: timingQuality || 'good',
+    streak: Number(streak) || 0,
+    isNight: Boolean(isNight),
+    isRaining: Boolean(isRaining),
     spotName: String(spotName || 'Dermaga Pelabuhan').slice(0, 48),
   });
 
-  // Broadcast Rare, Epic, and Legendary catches to the whole city!
+  const player = playerId ? getPlayer(playerId) : null;
+  const displayName = player?.nickname || String(playerName || 'Pemancing').slice(0, 16);
+
+  recordLeaderboardEntry({
+    nickname: displayName,
+    color: player?.color || playerColor,
+    catchResult: result,
+  });
+
   if (result.announce) {
-    const player = playerId ? getPlayer(playerId) : null;
-    const displayName = player?.nickname || String(playerName || 'Pemancing').slice(0, 16);
     const announcementText = `★ ${displayName} menangkap [${result.rarityLabel}] ${result.name} (${result.weightKg} kg)!`;
     const event = recordChatEvent(player, announcementText, { isAnnouncement: true });
     io.emit('chat:message', event);
@@ -151,13 +186,13 @@ app.post('/api/mp/join', (req, res) => {
 });
 
 app.post('/api/mp/move', (req, res) => {
-  const { id, nickname, color, x, y, dir, moving, room, fishing } = req.body ?? {};
+  const { id, nickname, color, x, y, dir, moving, room, fishing, emote } = req.body ?? {};
   if (!id) {
     res.status(400).json({ ok: false, error: 'ID pemain kosong.' });
     return;
   }
-  ensurePlayer(id, { nickname, color, x, y, dir, moving, room, fishing });
-  const updated = updatePlayerMovement(id, { x, y, dir, moving, room, fishing });
+  ensurePlayer(id, { nickname, color, x, y, dir, moving, room, fishing, emote });
+  const updated = updatePlayerMovement(id, { x, y, dir, moving, room, fishing, emote });
 
   io.emit('player:moved', {
     id: updated.id,
@@ -167,6 +202,7 @@ app.post('/api/mp/move', (req, res) => {
     dir: updated.dir,
     moving: updated.moving,
     fishing: updated.fishing,
+    emote: updated.emote,
     t: Date.now(),
   });
 
@@ -283,6 +319,7 @@ io.on('connection', (socket) => {
       dir: updated.dir,
       moving: updated.moving,
       fishing: updated.fishing,
+      emote: updated.emote,
       t: Date.now(),
     });
   });

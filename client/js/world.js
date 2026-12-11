@@ -118,13 +118,14 @@ export function createWorld(atlas) {
   fillRect(16, 27, 20, 27, TILE_TYPE.SIDEWALK);
   fillRect(16, 31, 20, 31, TILE_TYPE.SIDEWALK);
 
-  // Urban storefront sidewalks & plazas around the 4 enterable buildings
+  // Urban storefront sidewalks & plazas around the 5 enterable buildings
   fillRect(20, 21, 26, 24, TILE_TYPE.SIDEWALK); // Balai Kota forecourt
   fillRect(36, 25, 43, 27, TILE_TYPE.SIDEWALK); // Kafe Kopi Senja forecourt
   fillRect(36, 34, 43, 39, TILE_TYPE.SIDEWALK); // Mart 24 forecourt
   fillRect(32, 37, 36, 38, TILE_TYPE.SIDEWALK); // Connector sidewalk to Mart 24
   fillRect(23, 44, 29, 46, TILE_TYPE.SIDEWALK); // Apartemen Pelabuhan forecourt
   fillRect(10, 31, 12, 36, TILE_TYPE.SIDEWALK); // West Harbor Promenade
+  fillRect(32, 16, 40, 17, TILE_TYPE.SIDEWALK); // Pixel Zone Arcade forecourt & avenue connector
 
   // 5. Three Harbor Wooden Fishing Piers jutting right over the water!
   // Pier 1 — Dermaga Kanal Tengah (closest to Alun-Alun, right south of bridge!)
@@ -222,28 +223,28 @@ export function createWorld(atlas) {
     }
   };
 
-  // 6. Place 4 Enterable City Buildings + Northern Metro Gate!
-  // Balai Kota Eldoria (NW Plaza)
+  // 6. Place 5 Enterable City Buildings + Northern Metro Gate!
   addBuilding('cityHall', 20, 17, 6, 4, {
     buildingLabel: 'Balai Kota Eldoria',
     targetRoom: 'interior_cityhall',
   });
-  // Kafe Kopi Senja (East Boulevard — Mina inside!)
   addBuilding('cafe', 37, 21, 6, 4, {
     buildingLabel: 'Kafe Kopi Senja',
     targetRoom: 'interior_cafe',
   });
-  // Mart 24 & Toko Pancing (Southeast Avenue — Dito inside!)
   addBuilding('mart', 37, 34, 5, 4, {
     buildingLabel: 'Mart 24 & Toko Pancing',
     targetRoom: 'interior_mart',
   });
-  // Apartemen Pelabuhan (Southwest Harbor Waterfront!)
   addBuilding('apartment', 24, 40, 5, 5, {
     buildingLabel: 'Apartemen Pelabuhan',
     targetRoom: 'interior_apartment',
   });
-  // Northern Metro Gate Twin Pillars (flanking North Boulevard tx 28..30)
+  // Gedung ke-5: Pixel Zone Arcade (Northeast Avenue!)
+  addBuilding('arcade', 34, 12, 5, 4, {
+    buildingLabel: 'Pixel Zone Arcade',
+    targetRoom: 'interior_arcade',
+  });
   addBuilding('metroGate', 24, 9, 4, 3);
   addBuilding('metroGate', 31, 9, 4, 3);
 
@@ -353,6 +354,7 @@ export function createWorld(atlas) {
     { x0: 9, y0: 31, x1: 15, y1: 39 }, // West Pier + Promenade
     { x0: 17, y0: 31, x1: 25, y1: 35 }, // Central Pier
     { x0: 22, y0: 8, x1: 36, y1: 14 }, // Metro Gate
+    { x0: 32, y0: 11, x1: 41, y1: 18 }, // Pixel Zone Arcade
   ];
 
   const isReserved = (tx, ty) =>
@@ -575,6 +577,56 @@ export function createWorld(atlas) {
     return 'Jalan Raya Kota Eldoria';
   }
 
+  // 12. Animated Urban City Traffic (polite vehicles cruising asphalt avenues)
+  const cars = [
+    // East Boulevard cruising eastbound & westbound outside plaza
+    { id: 'c1', type: 'taxi', axis: 'h', dir: 'right', x: 1840, y: 1418, min: 1720, max: 2560, speed: 108 },
+    { id: 'c2', type: 'sedanRed', axis: 'h', dir: 'left', x: 2360, y: 1372, min: 1720, max: 2560, speed: 96 },
+    // West Harbor Boulevard across bridge
+    { id: 'c3', type: 'vanCyan', axis: 'h', dir: 'right', x: 520, y: 1418, min: 420, max: 1120, speed: 88 },
+    { id: 'c4', type: 'coupeWhite', axis: 'h', dir: 'left', x: 1020, y: 1372, min: 420, max: 1120, speed: 94 },
+    // South Avenue cruising north & south below plaza
+    { id: 'c5', type: 'taxi', axis: 'v', dir: 'down', x: 1372, y: 1800, min: 1720, max: 2540, speed: 102 },
+    { id: 'c6', type: 'coupeWhite', axis: 'v', dir: 'up', x: 1456, y: 2420, min: 1720, max: 2540, speed: 92 },
+    // North Avenue cruising between Metro Gate and Plaza
+    { id: 'c7', type: 'sedanRed', axis: 'v', dir: 'down', x: 1372, y: 240, min: 180, max: 1120, speed: 90 },
+  ];
+
+  function updateTraffic(dt, actorsInOutdoor = []) {
+    for (const car of cars) {
+      // Check if any player or NPC is in front of the car and brake politely!
+      let blocked = false;
+      for (let i = 0; i < actorsInOutdoor.length; i += 1) {
+        const a = actorsInOutdoor[i];
+        if (!a) continue;
+        const dx = a.x - car.x;
+        const dy = a.y - car.y;
+        if (car.dir === 'right' && dx > 0 && dx < 92 && Math.abs(dy) < 36) blocked = true;
+        if (car.dir === 'left' && dx < 0 && dx > -92 && Math.abs(dy) < 36) blocked = true;
+        if (car.dir === 'down' && dy > 0 && dy < 92 && Math.abs(dx) < 36) blocked = true;
+        if (car.dir === 'up' && dy < 0 && dy > -92 && Math.abs(dx) < 36) blocked = true;
+        if (blocked) break;
+      }
+      if (blocked) continue;
+
+      if (car.axis === 'h') {
+        if (car.dir === 'right') {
+          car.x += car.speed * dt;
+          if (car.x > car.max) car.x = car.min;
+        } else {
+          car.x -= car.speed * dt;
+          if (car.x < car.min) car.x = car.max;
+        }
+      } else if (car.dir === 'down') {
+        car.y += car.speed * dt;
+        if (car.y > car.max) car.y = car.min;
+      } else {
+        car.y -= car.speed * dt;
+        if (car.y < car.min) car.y = car.max;
+      }
+    }
+  }
+
   return {
     id: 'outdoor',
     name: 'Kota Eldoria',
@@ -586,11 +638,13 @@ export function createWorld(atlas) {
     colliders,
     doors,
     fishingSpots,
+    cars,
     waterTileList,
     terrainChunks,
     minimapBase,
     isBlocked,
     findFishableWater,
+    updateTraffic,
     getZoneName,
   };
 }

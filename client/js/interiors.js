@@ -1,7 +1,8 @@
 /**
- * Procedural Enterable Indoor Rooms (Interiors) for Kota Eldoria.
- * Builds 4 distinct urban interiors with floorplans, furniture props,
- * accurate AABB collision, exit door triggers, and indoor minimap bases.
+ * Procedural Enterable Indoor Rooms (5 Interiors) for Kota Eldoria v2.0.
+ * Each room includes floorplan tiles, Y-sorted furniture, accurate AABB colliders,
+ * interactive indoor stations ([E] Espresso Speed Buff, Arcade Minigame, Tackle Shop,
+ * Holographic Leaderboard, Apartment Rest), exit door triggers, and indoor minimaps.
  */
 
 import { TILE_SIZE } from './pixelEngine.js';
@@ -23,9 +24,9 @@ function buildInteriorRoom(atlas, config) {
     windowCols = [4, 5, 12, 13],
     furniture = [],
     rugs = [],
+    interactables = [],
   } = config;
 
-  // Pre-bake static indoor floor + walls + exit mat
   const floorCanvas = document.createElement('canvas');
   floorCanvas.width = ROOM_W;
   floorCanvas.height = ROOM_H;
@@ -41,7 +42,6 @@ function buildInteriorRoom(atlas, config) {
         const isWin = ty === 1 && windowCols.includes(tx);
         ctx.drawImage(isWin ? wallWinTile : wallTile, wx, wy);
       } else if (tx === 0 || tx === ROOM_COLS - 1 || ty === ROOM_ROWS - 1) {
-        // Side / bottom wall framing (leaving exit door opening at cols 8..9 on bottom row)
         const isExitDoor = ty === ROOM_ROWS - 1 && (tx === 8 || tx === 9);
         if (isExitDoor) {
           ctx.drawImage(floorTile, wx, wy);
@@ -58,7 +58,6 @@ function buildInteriorRoom(atlas, config) {
     }
   }
 
-  // Draw accent woven rugs directly on floor
   for (const r of rugs) {
     const rx = r.tx * TILE_SIZE;
     const ry = r.ty * TILE_SIZE;
@@ -73,11 +72,9 @@ function buildInteriorRoom(atlas, config) {
     ctx.strokeRect(rx + 12, ry + 12, rw - 24, rh - 24);
   }
 
-  // Draw exit mat glow just above doorway
   ctx.drawImage(atlas.tiles.exitMat, 8 * TILE_SIZE, (ROOM_ROWS - 2) * TILE_SIZE);
   ctx.drawImage(atlas.tiles.exitMat, 9 * TILE_SIZE, (ROOM_ROWS - 2) * TILE_SIZE);
 
-  // Furniture props + accurate AABB colliders
   const props = [];
   const colliders = [];
 
@@ -106,7 +103,6 @@ function buildInteriorRoom(atlas, config) {
     }
   }
 
-  // Indoor floorplan minimap base
   const minimapBase = document.createElement('canvas');
   minimapBase.width = 168;
   minimapBase.height = 168;
@@ -141,7 +137,6 @@ function buildInteriorRoom(atlas, config) {
     const top = y - halfH;
     const bottom = y + halfH;
 
-    // Room wall bounds (keeping doorway opening walkable down to exit mat)
     if (left < TILE_SIZE + 4 || right > ROOM_W - TILE_SIZE - 4) return true;
     if (top < TILE_SIZE * 2 + 4) return true;
     if (bottom > ROOM_H - TILE_SIZE + 8) {
@@ -171,6 +166,7 @@ function buildInteriorRoom(atlas, config) {
     spawnX: 9 * TILE_SIZE,
     spawnY: (ROOM_ROWS - 2.35) * TILE_SIZE,
     doors: [exitDoor],
+    interactables,
     isBlocked,
     getZoneName: () => `${name} (Ruangan)`,
   };
@@ -198,6 +194,17 @@ export function createInteriors(atlas) {
         { spriteKey: 'cafeTable', x: 644, y: 408 },
         { spriteKey: 'sofa', x: 372, y: 392 },
       ],
+      interactables: [
+        {
+          id: 'coffee_boost',
+          action: 'coffee',
+          x: 368,
+          y: 205,
+          radius: 74,
+          label: 'Minum Espresso (+25% Speed)',
+          color: '#f5c84c',
+        },
+      ],
     }),
 
     interior_cityhall: buildInteriorRoom(atlas, {
@@ -219,6 +226,17 @@ export function createInteriors(atlas) {
         { spriteKey: 'pottedPlant', x: 740, y: 108 },
         { spriteKey: 'pottedPlant', x: 78, y: 488 },
         { spriteKey: 'pottedPlant', x: 740, y: 488 },
+      ],
+      interactables: [
+        {
+          id: 'city_leaderboard',
+          action: 'leaderboard',
+          x: 432,
+          y: 344,
+          radius: 92,
+          label: 'Lihat Papan Skor Kota',
+          color: '#5eead4',
+        },
       ],
     }),
 
@@ -242,6 +260,26 @@ export function createInteriors(atlas) {
         { spriteKey: 'martShelf', x: 608, y: 394 },
         { spriteKey: 'vendingMachine', x: 742, y: 492 },
       ],
+      interactables: [
+        {
+          id: 'tackle_shop_left',
+          action: 'open_bag',
+          x: 176,
+          y: 204,
+          radius: 76,
+          label: 'Toko Joran & Umpan',
+          color: '#5eead4',
+        },
+        {
+          id: 'tackle_shop_right',
+          action: 'open_bag',
+          x: 688,
+          y: 204,
+          radius: 76,
+          label: 'Toko Joran & Umpan',
+          color: '#5eead4',
+        },
+      ],
     }),
 
     interior_apartment: buildInteriorRoom(atlas, {
@@ -262,6 +300,60 @@ export function createInteriors(atlas) {
         { spriteKey: 'pottedPlant', x: 254, y: 112 },
         { spriteKey: 'pottedPlant', x: 734, y: 112 },
         { spriteKey: 'pottedPlant', x: 734, y: 492 },
+      ],
+      interactables: [
+        {
+          id: 'apt_bed_rest',
+          action: 'rest',
+          x: 146,
+          y: 240,
+          radius: 82,
+          label: 'Istirahat & Segarkan Stamina',
+          color: '#f5c84c',
+        },
+      ],
+    }),
+
+    interior_arcade: buildInteriorRoom(atlas, {
+      id: 'interior_arcade',
+      name: 'Pixel Zone Arcade',
+      floorTile: atlas.tiles.floorArcade,
+      wallTile: atlas.tiles.wallArcade,
+      wallWinTile: atlas.tiles.wallArcadeWin,
+      bgColor: '#101520',
+      exitToOutdoor: { x: 1752, y: 804 },
+      windowCols: [3, 4, 13, 14],
+      rugs: [{ tx: 6, ty: 6, tw: 6, th: 4, fillColor: '#1b3d4a', trimColor: '#5eead4' }],
+      furniture: [
+        { spriteKey: 'arcadeCabinet', x: 148, y: 130 },
+        { spriteKey: 'arcadeCabinetAlt', x: 226, y: 130 },
+        { spriteKey: 'arcadeCabinet', x: 304, y: 130 },
+        { spriteKey: 'arcadeCabinetAlt', x: 504, y: 130 },
+        { spriteKey: 'arcadeCabinet', x: 582, y: 130 },
+        { spriteKey: 'arcadeCabinetAlt', x: 660, y: 130 },
+        { spriteKey: 'sofa', x: 372, y: 382 },
+        { spriteKey: 'vendingMachine', x: 80, y: 468 },
+        { spriteKey: 'pottedPlant', x: 742, y: 486 },
+      ],
+      interactables: [
+        {
+          id: 'arcade_play_left',
+          action: 'play_arcade',
+          x: 252,
+          y: 214,
+          radius: 96,
+          label: 'Main Arcade: Tangkap Bintang (+Koin)',
+          color: '#5eead4',
+        },
+        {
+          id: 'arcade_play_right',
+          action: 'play_arcade',
+          x: 608,
+          y: 214,
+          radius: 96,
+          label: 'Main Arcade: Tangkap Bintang (+Koin)',
+          color: '#f5c84c',
+        },
       ],
     }),
   };
