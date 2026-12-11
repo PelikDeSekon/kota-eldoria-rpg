@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kota Eldoria — Urban 2D Pixel Art Open World Multiplayer RPG</title>
+  <meta
+    name="description"
+    content="Jelajahi Kota Eldoria bergaya pixel art, masuki 4 gedung perkotaan, memancing dengan sistem RNG di dermaga, dan ngobrol real-time bersama pemain serta NPC."
+  />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2318202c'/%3E%3Crect x='2' y='2' width='12' height='12' fill='%23236da8'/%3E%3Crect x='5' y='3' width='6' height='5' fill='%23f0c49b'/%3E%3Crect x='5' y='8' width='6' height='5' fill='%233b82f6'/%3E%3Crect x='6' y='5' width='1' height='1' fill='%23111'/%3E%3Crect x='9' y='5' width='1' height='1' fill='%23111'/%3E%3C/svg%3E"
+  />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Fullscreen Pixel Art Urban Open World Canvas -->
+  <canvas id="game-canvas" tabindex="0" aria-label="Peta Open World Kota Eldoria"></canvas>
+
+  <!-- Entry / Character Customization Screen -->
+  <section id="join-screen" class="join-overlay" aria-label="Masuk ke Kota Eldoria">
+    <div class="join-card">
+      <header class="join-header">
+        <p class="join-eyebrow">URBAN OPEN WORLD PIXEL RPG</p>
+        <h1 class="join-title">KOTA ELDORIA</h1>
+        <p class="join-subtitle">Jelajahi kota pelabuhan, masuk ke 4 gedung interior, memancing dengan sistem RNG, dan bermain multiplayer real-time.</p>
+        <p id="connection-status" class="conn-status">Menghubungkan ke server...</p>
+      </header>
+
+      <div class="join-body">
+        <div class="preview-panel">
+          <div class="preview-stage">
+            <canvas id="preview-canvas" width="96" height="96" aria-label="Pratinjau karakter pixel"></canvas>
+          </div>
+          <span class="preview-caption">PRATINJAU KARAKTER</span>
+        </div>
+
+        <form id="join-form" class="join-form" autocomplete="off">
+          <div class="form-group">
+            <label for="nickname-input" class="form-label">Nickname Warga</label>
+            <input
+              id="nickname-input"
+              type="text"
+              maxlength="16"
+              placeholder="Contoh: Arya, Luna, Bima..."
+              required
+            />
+          </div>
+
+          <div class="form-group">
+            <span class="form-label">Warna Jaket Karakter</span>
+            <div id="color-picker" class="color-picker" role="radiogroup" aria-label="Pilih warna karakter"></div>
+          </div>
+
+          <p id="join-error" class="join-error" role="alert"></p>
+
+          <button id="join-btn" type="submit" class="btn-primary">
+            Masuk ke Kota
+          </button>
+        </form>
+      </div>
+
+      <footer class="join-controls-strip">
+        <span><kbd>WASD</kbd> Jalan</span>
+        <span><kbd>E</kbd> Gedung / NPC</span>
+        <span><kbd>F</kbd> Memancing RNG</span>
+        <span><kbd>I</kbd> Tas &amp; Joran</span>
+        <span><kbd>Enter</kbd> Chat</span>
+      </footer>
+    </div>
+  </section>
+
+  <!-- Minimalist Dark-Mode Translucent Retro RPG HUD -->
+  <div id="hud" class="hud hidden" aria-live="polite">
+    <!-- Top-Left Player Status, Coins, Rod & Zone Badge -->
+    <aside class="hud-panel hud-status">
+      <div class="hud-avatar-frame">
+        <canvas id="hud-avatar-canvas" width="36" height="45"></canvas>
+      </div>
+      <div class="hud-meta">
+        <div class="hud-name-row">
+          <span id="hud-player-name" class="hud-player-name">Warga</span>
+          <span id="hud-online-count" class="hud-online-pill">1 Online</span>
+          <span id="hud-coins" class="hud-coins-pill">0 Koin</span>
+        </div>
+        <div class="hud-loc-row">
+          <span id="hud-zone-name" class="hud-zone">Alun-Alun Kota Eldoria</span>
+          <span class="hud-sep">•</span>
+          <span id="hud-coords" class="hud-coords">1416, 1584</span>
+        </div>
+        <div class="hud-rod-row">
+          <span id="hud-rod-name" class="hud-rod-name">Joran Bambu Dermaga</span>
+          <button id="hud-bag-btn" type="button" class="hud-mini-btn">Tas (0) [I]</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Top-Right Adaptive Real-Time Mini-Map -->
+    <aside class="hud-panel hud-minimap" aria-label="Mini-map real-time">
+      <div class="minimap-header">
+        <span id="minimap-title" class="minimap-title">PETA KOTA ELDORIA</span>
+        <span class="minimap-compass">U</span>
+      </div>
+      <canvas id="minimap-canvas" width="168" height="168"></canvas>
+      <div class="minimap-legend">
+        <span><i class="dot dot-self"></i>Kamu</span>
+        <span><i class="dot dot-npc"></i>NPC</span>
+        <span><i class="dot dot-pier"></i>Pancing</span>
+        <span><i class="dot dot-other"></i>Pemain</span>
+      </div>
+    </aside>
+
+    <!-- Top-Center RNG Catch Result Toast Popup -->
+    <div id="catch-toast" class="hud-panel catch-toast hidden" role="status">
+      <canvas id="catch-fish-canvas" width="60" height="60"></canvas>
+      <div class="catch-toast-body">
+        <div id="catch-rarity" class="catch-rarity">RARE • Peluang 6.5%</div>
+        <div id="catch-name" class="catch-name">Ikan Tuna Perak</div>
+        <div id="catch-meta" class="catch-meta">Berat: 6.4 kg • Nilai: 120 Koin</div>
+        <div id="catch-flavor" class="catch-flavor">Perenang cepat dari teluk Kota Eldoria.</div>
+      </div>
+    </div>
+
+    <!-- Bottom-Center Contextual Quick Action Buttons (Door / Fish) -->
+    <div class="hud-quick-actions">
+      <button id="hud-door-btn" type="button" class="quick-action-btn quick-door hidden">
+        Masuk Gedung [E]
+      </button>
+      <button id="hud-fish-btn" type="button" class="quick-action-btn quick-fish hidden">
+        Memancing [F]
+      </button>
+    </div>
+
+    <!-- Bottom-Center Interactive RNG Fishing Timing Bar -->
+    <section id="fishing-bar-panel" class="hud-panel fishing-bar-panel hidden" aria-label="Aktivitas Memancing">
+      <div class="fishing-bar-top">
+        <span id="fishing-status-text" class="fishing-status-text">Menunggu ikan menyambar...</span>
+        <button id="fishing-cancel-btn" type="button" class="npc-close-btn">Batal [Esc]</button>
+      </div>
+      <div id="fishing-track-wrap" class="fishing-track-wrap hidden">
+        <div class="fishing-track">
+          <div class="fishing-zone-good"></div>
+          <div class="fishing-zone-perfect"></div>
+          <div id="fishing-cursor" class="fishing-cursor"></div>
+        </div>
+        <div class="fishing-track-labels">
+          <span>NORMAL</span>
+          <span class="lbl-good">GOOD (+8% RNG)</span>
+          <span class="lbl-perfect">PERFECT (+25% RNG)</span>
+        </div>
+      </div>
+      <button id="fishing-reel-btn" type="button" class="btn-primary fishing-reel-btn hidden">
+        Tarik Kail! [Space / F]
+      </button>
+    </section>
+
+    <!-- Bottom-Left Compact Chat Log & Quick Chat Input -->
+    <section id="chat-container" class="hud-panel hud-chat" aria-label="Log obrolan dunia">
+      <div id="chat-log" class="chat-log"></div>
+      <div id="chat-hint" class="chat-hint">Tekan <kbd>Enter</kbd> untuk mengobrol...</div>
+      <div id="chat-input-wrap" class="chat-input-wrap hidden">
+        <span class="chat-prompt">&gt;</span>
+        <input
+          id="chat-input"
+          type="text"
+          maxlength="140"
+          placeholder="Ketik pesan lalu tekan Enter..."
+          autocomplete="off"
+        />
+      </div>
+    </section>
+
+    <!-- Bottom-Center Retro RPG NPC Dialog Box (Local only) -->
+    <section id="npc-dialog" class="hud-panel npc-dialog hidden" role="dialog" aria-label="Dialog NPC">
+      <div class="npc-dialog-inner">
+        <div class="npc-portrait-col">
+          <div class="npc-portrait-frame">
+            <canvas id="npc-portrait-canvas" width="96" height="96"></canvas>
+          </div>
+          <span id="npc-source-badge" class="npc-source-badge">Dialog Kota</span>
+        </div>
+
+        <div class="npc-content-col">
+          <header class="npc-header">
+            <div class="npc-title-group">
+              <h2 id="npc-name" class="npc-name">Pak Raka</h2>
+              <span id="npc-role" class="npc-role">Pemandu Kota</span>
+            </div>
+            <button id="npc-close-btn" type="button" class="npc-close-btn" title="Tutup dialog (Esc)">
+              × Esc
+            </button>
+          </header>
+
+          <p id="npc-dialog-text" class="npc-dialog-text"></p>
+
+          <div id="npc-choices" class="npc-choices" aria-label="Pilihan dialog"></div>
+
+          <form id="npc-free-form" class="npc-free-form" autocomplete="off">
+            <input
+              id="npc-free-input"
+              type="text"
+              maxlength="240"
+              placeholder="Atau tanyakan sesuatu langsung ke NPC ini..."
+            />
+            <button id="npc-send-btn" type="submit" class="npc-send-btn">Tanya</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- Inventory Bag, Live RNG Drop Odds & Fishing Rod Upgrade Modal -->
+    <section id="bag-modal" class="bag-overlay hidden" role="dialog" aria-label="Tas Ikan dan Upgrade Joran">
+      <div class="hud-panel bag-card">
+        <header class="bag-header">
+          <div>
+            <h2 class="bag-title">TAS IKAN &amp; TOKO JORAN</h2>
+            <p class="bag-subtitle">Jual tangkapan RNG untuk koin lalu upgrade joran demi peluang Epic &amp; Legendary lebih tinggi.</p>
+          </div>
+          <button id="bag-close-btn" type="button" class="npc-close-btn">× Esc</button>
+        </header>
+
+        <div class="bag-stats-bar">
+          <div class="bag-stat">
+            <span class="bag-stat-label">Koin Eldoria</span>
+            <strong id="bag-coins-val" class="bag-stat-gold">0 Koin</strong>
+          </div>
+          <div class="bag-stat">
+            <span class="bag-stat-label">Total Tangkapan</span>
+            <strong id="bag-caught-count">0 Ekor</strong>
+          </div>
+          <div class="bag-stat">
+            <span class="bag-stat-label">Rekor Terbaik</span>
+            <strong id="bag-best-catch">Belum ada</strong>
+          </div>
+        </div>
+
+        <div class="bag-section">
+          <div class="bag-section-head">
+            <span>PELUANG RNG SAAT INI (BERDASARKAN JORAN)</span>
+          </div>
+          <div id="bag-rng-odds" class="bag-rng-odds"></div>
+        </div>
+
+        <div class="bag-columns">
+          <div class="bag-section">
+            <div class="bag-section-head">
+              <span>KOLEKSI IKAN DI TAS</span>
+              <button id="bag-sell-all-btn" type="button" class="sell-all-btn">Jual Semua</button>
+            </div>
+            <div id="bag-fish-list" class="bag-fish-list"></div>
+          </div>
+
+          <div class="bag-section">
+            <div class="bag-section-head">
+              <span>UPGRADE JORAN PANCING</span>
+            </div>
+            <div id="bag-rods-list" class="bag-rods-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="./socket.io/socket.io.js"></script>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "desa-eldoria-rpg",
+  "version": "1.0.0",
+  "description": "2D Open World Pixel Art Multiplayer RPG with Interactive NPCs using HTML5 Canvas, Vanilla JS, Express, and Socket.io",
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js"
+  },
+  "dependencies": {
+    "@google/genai": "^3.9.0",
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  }
+}
