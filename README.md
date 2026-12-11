@@ -1,40 +1,40 @@
-# Kota Eldoria v2.0 — 2D Urban Pixel Art Open World Multiplayer RPG
+# Kota Eldoria v3.0 — 2D Urban & Dungeon Pixel Art Open World Multiplayer RPG
 
-Game web 2D Open World bergaya **Pixel Art RPG perkotaan modern** (*Metro Living World Edition*) menggunakan **HTML5 Canvas, Vanilla JavaScript, WebAudio Chiptune SFX, Node.js, Express, dan Socket.io**. Seluruh grafis (jalan aspal, mobil lalu lintas, 5 gedung + interior, air pelabuhan, karakter 4 arah, potret NPC, dan 15 spesies ikan) dibangkitkan 100% secara **prosedural dengan pixel-matrix** tanpa URL gambar atau audio eksternal.
+Game web 2D Open World bergaya **Pixel Art RPG perkotaan & dungeon** menggunakan **HTML5 Canvas, Vanilla JavaScript, WebAudio Chiptune SFX, Node.js, Express, dan Socket.io**. Seluruh grafis (jalan aspal, mobil lalu lintas, 5 gedung + interior, tambang kristal, mercusuar, 3 dungeon lengkap dengan monster & boss, item tangan, VFX elemen, karakter 4 arah, potret NPC, dan 15 spesies ikan) dibangkitkan 100% secara **prosedural dengan pixel-matrix** tanpa URL gambar atau audio eksternal.
 
 - **Website Live (Vercel)**: https://kota-eldoria-rpg.vercel.app
 
-## Fitur Utama (v2.0)
-- **Kota Pelabuhan Hidup 2880×2880 px**:
-  - Siklus **Siang–Senja–Malam** dengan cahaya dinamis pada lampu jalan, air mancur kota, gedung, dan sorot lampu mobil di malam hari, serta tombol pratinjau waktu/cuaca (`⏳`).
-  - **Cuaca Hujan Gerimis** dinamis (memberi bonus **+RNG** & memunculkan ikan eksklusif Malam/Hujan!).
-  - **Lalu Lintas Mobil Pixel** (taksi, sedan, van, coupe) yang berjalan mulus di jalan raya dan berhenti sopan saat pemain menyeberang.
-- **5 Gedung Interior yang Bisa Dimasuki (`[E]`) + Interaksi Ruangan**:
-  1. **Kafe Kopi Senja** — NPC *Mina* + Mesin Espresso (`[E]` buff kecepatan jalan **+25%** selama 60 detik!).
-  2. **Balai Kota Eldoria** — Lobi marmer + Meja Peta Holografik (`[E]` buka Papan Skor Pemancing Kota).
-  3. **Mart 24 & Toko Pancing** — NPC *Dito* + Rak Joran (`[E]` buka Toko Joran & Umpan).
-  4. **Apartemen Pelabuhan** — Studio loft tepi teluk + Kasur (`[E]` istirahat & segarkan semangat).
-  5. **Pixel Zone Arcade** — Mesin arcade menyala dengan **mini-game playable "Tangkap Bintang Pixel"** (20 detik berhadiah Koin & XP!).
-- **Aktivitas Memancing RNG Mendalam (`[F]` & `[Space]`)**:
-  - **15 spesies ikan** di 5 tingkat kelangkaan (**Common → Legendary**), termasuk 2 spesies eksklusif Malam/Hujan (*Ikan Lentera Malam* & *Leviathan Kanal Neon*).
-  - **3 tingkat Joran**, **3 jenis Umpan (Bait RNG)**, **Combo Streak (`🔥`)**, bar timing **GOOD (+8%) / PERFECT (+25%)**, **Ensiklopedia Fishdex (`[I]`)**, serta **Papan Skor Pemancing Kota (`[L]`)**.
-- **Sistem Misi (Quest), Level & XP (`[Q]`)**: 7 misi kota berhadiah Koin & XP dengan *tracker* misi langsung di HUD.
-- **Sistem Akun, Login & Auto-Save Profil**:
-  - Layar masuk 3 tab: **Masuk (Login)**, **Buat Akun**, dan **Main Tamu** (tanpa daftar).
-  - Password diamankan menggunakan **Node `crypto.scrypt` + random salt** dan sesi bertanda tangan **HMAC-SHA256** (`HttpOnly` cookie + Bearer token) dengan fitur **Auto-Resume** saat halaman dibuka ulang serta tombol **Keluar (Logout)** di HUD.
-  - Seluruh progres RPG (Koin, Level, XP, Misi, Joran, Umpan, Fishdex, Inventaris Ikan, & Skor Tertinggi Arcade) disimpan otomatis per akun secara terisolasi.
-- **Daftar Pemain Online (`[O]`) & Sistem Admin Penuh (`[P]`)**:
-  - Semua pemain bisa mengklik tombol **`Online ▾`** di HUD atau menekan **`[O]`** untuk melihat siapa saja yang sedang online lengkap dengan `@username`, badge `👑 ADMIN`, lokasi ruangan/koordinat, dan aktivitas (memancing/berjalan).
-  - Akun dengan username **`admin`** (atau tambahan lewat env var `ADMIN_USERNAMES`) otomatis mendapatkan hak akses **👑 ADMIN Utama** dengan Panel Kontrol Admin (`[P]`) yang diverifikasi di server:
-    1. **Moderasi Pemain**: Kick, Mute/Unmute chat, dan Ban/Unban akun.
-    2. **Broadcast Pengumuman Global**: Banner emas + notifikasi ke seluruh pemain online.
-    3. **Teleport Instan & Summon**: Warp ke gedung/lokasi mana pun, teleport ke posisi pemain, atau tarik pemain ke lokasi Admin.
-    4. **Kontrol Waktu & Cuaca Global**: Ubah Pagi/Senja/Malam & Hujan secara sinkron untuk semua pemain.
-    5. **Hadiah & Kelola Akun**: Beri Koin/XP langsung serta promosikan/turunkan role Admin akun lain.
-- **Sosial Multiplayer, Emote, WebAudio & Mobile**:
-  - Sinkronisasi real-time posisi, ruangan/gedung, animasi memancing, *speech bubble* 5 detik (`[Enter]`), serta **6 Emote Pixel (`[1]`–`[6]`)** via Socket.io (dengan fallback HTTP otomatis + pembersihan pemain disconnect otomatis).
-  - **Efek Suara Chiptune 8-bit** prosedural (WebAudio + tombol mute `🔊`) dan **D-Pad layar sentuh** otomatis untuk HP.
-  - **5 NPC Interaktif** dengan potret 96×96, *typewriter*, dialog bercabang, dan input teks bebas `/api/npc-chat` (Gemini API via `GEMINI_API_KEY` + fallback persona cerdas).
+## Fitur Utama (v3.0)
+- **Dunia Open World Diperluas `4032×4032 px` (`84×84` tile)**:
+  - **Kota Pelabuhan Eldoria**: Alun-Alun Kota, 5 gedung interior yang bisa dimasuki (`[E]`), lalu lintas mobil pixel yang berhenti sopan, siklus **Siang–Senja–Malam** dengan cahaya dinamis, dan **cuaca Hujan Gerimis** (`+RNG`).
+  - **Distrik Tambang Kristal (Timur)**: 14 urat bijih tambang (*Bijih Besi, Kristal Biru, Bijih Emas, Kristal Aether*) yang bisa ditambang menggunakan **Pickaxe** (`[2]` + `[Space]` / klik) dan otomatis respawn.
+  - **Lembah Reruntuhan & Gerbang Dungeon (Tenggara)**: Dilengkapi **Kristal Pemulihan HP (`[E]`)** serta akses menuju **3 Dungeon Prosedural**.
+  - **Tanjung Mercusuar & Dermaga Laut Dalam (Selatan)**: Mercusuar tinggi + dermaga ke-4 untuk memancing ikan langka laut dalam.
+- **3 Dungeon Prosedural, Monster, Boss & Misi Penaklukan**:
+  1. **Gua Kristal Goblin (Lv.1+)** — *Slime Kristal*, *Goblin Penambang*, Boss **👑 Raja Slime Aether** + Peti Harta Karun.
+  2. **Ruang Bawah Tanah Bara (Lv.2+)** — *Tengkorak Bara*, *Ksatria Magma*, Boss **👑 Penjaga Api Eldoria** + Peti Harta Karun.
+  3. **Kuil Badai Kuno (Lv.3+)** — *Roh Es Kuno*, *Golem Petir*, Boss **👑 Naga Badai Pixel** + Peti Harta Karun.
+  - Dilengkapi **12 Misi (Quest)** di `[Q]` termasuk 5 Misi Tambang & Penaklukan Dungeon berhadiah Koin & XP.
+- **Starter Pack Item Tangan & 4 Kekuatan Elemen + Efek Hit**:
+  - Karakter langsung memegang item Starter Pack secara visual di tangan (sinkron ke pemain lain): **`[1]` 🎣 Joran Pancing**, **`[2]` ⛏️ Pickaxe Tambang**, dan **`[3]` ⚔️ Pedang Elemen**.
+  - **4 Kekuatan Elemen** (`[4]`–`[7]`) dengan serangan tebasan (`[Space]` / klik kiri) dan Ledakan AoE 360° (`[R]`):
+    - **`[4]` 🔥 Api**: Partikel api menyala + status **Burn DoT** (damage bakar berkelanjutan).
+    - **`[5]` ❄️ Es**: Gelombang kristal es + status **Freeze** (memperlambat musuh 60%).
+    - **`[6]` ⚡ Petir**: Sambaran **Chain Lightning** bercabang yang memantul hingga ke 2 musuh terdekat.
+    - **`[7]` 🌪️ Angin**: Tebasan jangkauan luas + **Knockback** dorong kuat & cincin angin.
+  - Setiap pukulan musuh memicu *white hit flash*, *screen shake*, partikel elemen, dan angka damage/CRIT melayang.
+- **Efek Visual Khusus (VFX)**:
+  - **Naik Level**: Menjatuhkan **berkas cahaya pixel selebar 84px** ke karakter, berkilat putih terang (*flash white*), lalu menyempit hilang secara bertahap.
+  - **Dash (`[Shift]`)**: Meluncur cepat dengan *invulnerability frames* sambil memunculkan **3 cincin udara tinggi sepanjang jalur dash dengan radius `74px`, `56px`, dan `40px`**.
+- **HUD Minimalis & Bersih**:
+  - **Panel Profil Tersembunyi**: Disembunyikan secara default di pojok kiri atas (hanya tampil pil ringkas `[Tab] Profil • Lv • Koin • Online`) dan dibuka/ditutup instan dengan tombol **`Tab`**.
+  - **Chat Auto-Fade**: Opasitas kotak chat otomatis turun saat tidak digunakan, lalu kembali terang saat diarahkan kursor, saat mengetik (`[Enter]`), atau ketika ada pesan baru.
+- **5 Gedung Interior (`[E]`) & Memancing RNG Mendalam (`[F]`)**:
+  - Kafe Kopi Senja (buff speed +25%), Balai Kota (Papan Skor), Mart 24 & Toko Pancing (3 Joran + 3 Umpan), Apartemen Pelabuhan (istirahat & pulih HP), serta Pixel Zone Arcade (mini-game playable *Tangkap Bintang Pixel*).
+  - 15 spesies ikan di 5 kelangkaan (**Common → Legendary**), Combo Streak, timing **GOOD / PERFECT**, Fishdex (`[I]`), dan Papan Skor (`[L]`).
+- **Sistem Akun, Online Roster (`[O]`), & Panel Admin (`[P]`)**:
+  - Login, Buat Akun (`scrypt` + HMAC-SHA256 `HttpOnly` cookie + Auto-Resume), Mode Tamu, dan Auto-Save cloud termasuk progres item/elemen/dungeon.
+  - Lihat pemain online (`[O]`) & Panel Kontrol Admin server-verified (`[P]`) untuk akun **`admin`** (Moderasi Kick/Mute/Ban, Broadcast, Teleport instan termasuk Tambang/3 Dungeon/Mercusuar, Waktu/Cuaca Global, Hadiah Koin/XP, dan Kelola Role Admin).
 
 ## Menjalankan Secara Lokal
 
@@ -43,7 +43,7 @@ npm install
 npm start
 ```
 
-Buka `http://localhost:3000` di dua tab browser untuk menguji multiplayer. Data akun lokal disimpan di `data/users.json` (otomatis diabaikan oleh `.gitignore`).
+Buka `http://localhost:3000` di browser (atau dua tab untuk uji multiplayer). Data akun lokal disimpan di `data/users.json` (otomatis diabaikan oleh `.gitignore`).
 
 > **Variabel Lingkungan Opsional:**
 > - `ADMIN_USERNAMES`: Daftar username tambahan yang otomatis menjadi Admin utama, dipisahkan koma (default selalu menyertakan `admin`).
@@ -63,13 +63,16 @@ Repo ini juga menyertakan [`vercel.json`](./vercel.json) dan [`api/index.js`](./
 
 ## Kontrol
 - `WASD` / `Arrow Keys`: Bergerak 4 arah (atau D-pad virtual di HP)
-- `E`: Masuk/keluar gedung, bicara NPC, atau interaksi furnitur ruangan
-- `F` / `Space`: Memancing di dermaga / tarik kail saat gigitan (`!`)
-- `I`: Tas Ikan, Toko Joran & Umpan, serta Fishdex 15 spesies
-- `Q`: Daftar Misi Kota & Klaim Hadiah
-- `L`: Papan Skor Pemancing Kota
-- `O`: Daftar Pemain yang Sedang Online
+- `Shift`: Dash cepat + 3 cincin udara tinggi (`74`, `56`, `40px`)
+- `Tab`: Buka / sembunyikan Panel Profil HUD
+- `1` / `2` / `3`: Ganti Item Tangan Starter Pack (`🎣 Joran` / `⛏️ Pickaxe` / `⚔️ Pedang Elemen`)
+- `4` / `5` / `6` / `7`: Ganti Kekuatan Elemen (`🔥 Api` / `❄️ Es` / `⚡ Petir` / `🌪️ Angin`)
+- `Space` / Klik Kiri: Gunakan item tangan (Tambang Bijih / Serang Musuh Elemen / Tarik Kail)
+- `R`: Skill Ledakan Elemen AoE 360°
+- `E`: Masuk/keluar gedung & portal dungeon, bicara NPC, peti harta, atau kristal pemulihan
+- `F`: Memancing cepat di dermaga
+- `I` / `Q` / `L`: Tas & Fishdex / Daftar Misi / Papan Skor
+- `O`: Daftar Pemain Online
 - `P`: Panel Kontrol Admin *(khusus akun Admin)*
-- `1`–`6`: Kirim Emote Pixel real-time
-- `Enter`: Chat cepat (*speech bubble* 5 detik)
+- `Enter`: Chat cepat (*speech bubble* 5 detik, auto-fade saat tidak dipakai)
 - `Esc`: Tutup modal/dialog atau batal memancing

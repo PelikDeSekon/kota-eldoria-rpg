@@ -63,6 +63,46 @@ export const QUEST_DEFS = [
     rewardCoins: 200,
     rewardXp: 250,
   },
+  {
+    id: 'mine_ores',
+    title: 'Penambang Kristal Pemula',
+    desc: 'Gunakan Pickaxe [2] & [Space] untuk menambang 3 bijih di Distrik Tambang Timur.',
+    target: 3,
+    rewardCoins: 85,
+    rewardXp: 90,
+  },
+  {
+    id: 'element_slayer',
+    title: 'Ahli Kekuatan Elemen',
+    desc: 'Kalahkan 8 monster di dalam Dungeon menggunakan kekuatan Elemen [4-7].',
+    target: 8,
+    rewardCoins: 200,
+    rewardXp: 190,
+  },
+  {
+    id: 'clear_crystal',
+    title: 'Penakluk Gua Kristal',
+    desc: 'Kalahkan Boss Raja Slime Aether & buka peti di Dungeon Gua Kristal (Timur).',
+    target: 1,
+    rewardCoins: 180,
+    rewardXp: 160,
+  },
+  {
+    id: 'clear_ember',
+    title: 'Pemadam Bara Kuno',
+    desc: 'Kalahkan Boss Penjaga Api Eldoria & buka peti di Dungeon Ruang Bara (Tenggara).',
+    target: 1,
+    rewardCoins: 300,
+    rewardXp: 260,
+  },
+  {
+    id: 'clear_storm',
+    title: 'Sang Legenda Kuil Badai',
+    desc: 'Kalahkan Boss Naga Badai Pixel & buka peti di Dungeon Kuil Badai Kuno.',
+    target: 1,
+    rewardCoins: 500,
+    rewardXp: 420,
+  },
 ];
 
 export function xpNeededForLevel(level) {
@@ -233,6 +273,20 @@ export class QuestManager {
     if (tier >= 2) {
       this.advanceQuest('upgrade_rod', 1, true);
     }
+  }
+
+  onMineOre() {
+    this.advanceQuest('mine_ores', 1);
+  }
+
+  onDungeonKill() {
+    this.advanceQuest('element_slayer', 1);
+  }
+
+  onDungeonClear(dungeonId) {
+    if (dungeonId === 'dungeon_crystal') this.advanceQuest('clear_crystal', 1, true);
+    else if (dungeonId === 'dungeon_ember') this.advanceQuest('clear_ember', 1, true);
+    else if (dungeonId === 'dungeon_storm') this.advanceQuest('clear_storm', 1, true);
   }
 
   claimQuest(id) {

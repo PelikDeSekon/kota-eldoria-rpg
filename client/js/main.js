@@ -19,6 +19,7 @@ import { QuestManager } from './quests.js';
 import { ArcadeMiniGame } from './arcade.js';
 import { AuthClient } from './auth.js';
 import { OnlineAndAdminUI } from './adminUI.js';
+import { CombatAndMiningController, createDungeons } from './dungeons.js';
 
 const DEFAULT_COLORS = [
   { id: 'cobalt', name: 'Jaket Biru', hex: '#3b82f6' },
@@ -29,7 +30,6 @@ const DEFAULT_COLORS = [
   { id: 'coral', name: 'Jaket Koral', hex: '#e07a5f' },
 ];
 
-const EMOTE_KEYS = ['wave', 'heart', 'laugh', 'fish', 'coffee', 'star'];
 const BASE_PLAYER_SPEED = 182;
 
 function initGame() {
@@ -38,10 +38,11 @@ function initGame() {
   const atlas = createAssetAtlas();
   const outdoorWorld = createWorld(atlas);
   const interiors = createInteriors(atlas);
+  const dungeons = createDungeons(atlas);
 
   function getSpace(roomId) {
     if (!roomId || roomId === 'outdoor') return outdoorWorld;
-    return interiors[roomId] || outdoorWorld;
+    return interiors[roomId] || dungeons[roomId] || outdoorWorld;
   }
 
   const npcManager = new NpcManager(getSpace);
@@ -92,8 +93,11 @@ function initGame() {
   const joinErrorEl = document.getElementById('join-error');
   const joinBtn = document.getElementById('join-btn');
 
-  // DOM Elements — HUD
+  // DOM Elements — HUD, [Tab] Profile, Boss HP, Hotbar & Auto-Fade Chat
   const hudEl = document.getElementById('hud');
+  const hudProfilePanel = document.getElementById('hud-profile-panel');
+  const hudProfileTabHint = document.getElementById('hud-profile-tab-hint');
+  const hudMiniSummaryEl = document.getElementById('hud-mini-summary');
   const hudAvatarCanvas = document.getElementById('hud-avatar-canvas');
   const hudAvatarCtx = hudAvatarCanvas.getContext('2d');
   const hudNameEl = document.getElementById('hud-player-name');
@@ -113,6 +117,18 @@ function initGame() {
   const hudDoorBtn = document.getElementById('hud-door-btn');
   const hudFishBtn = document.getElementById('hud-fish-btn');
 
+  const bossHpBarEl = document.getElementById('boss-hp-bar');
+  const bossHpNameEl = document.getElementById('boss-hp-name');
+  const bossHpTextEl = document.getElementById('boss-hp-text');
+  const bossHpFillEl = document.getElementById('boss-hp-fill');
+
+  const hudHpFillEl = document.getElementById('hud-hp-fill');
+  const hudHpTextEl = document.getElementById('hud-hp-text');
+  const hotbarDashBtn = document.getElementById('hotbar-dash-btn');
+  const hotbarBurstBtn = document.getElementById('hotbar-burst-btn');
+  const hotbarAttackBtn = document.getElementById('hotbar-attack-btn');
+
+  const chatContainerEl = document.getElementById('chat-container');
   const chatLogEl = document.getElementById('chat-log');
   const chatInputWrap = document.getElementById('chat-input-wrap');
   const chatInput = document.getElementById('chat-input');
@@ -182,7 +198,6 @@ function initGame() {
 
   function updateEnvironment(dt) {
     if (!envState.serverLocked) {
-      // 6 in-game minutes per real second (~4 real minutes per full 24h day)
       envState.gameMinutes = (envState.gameMinutes + dt * 6) % 1440;
       envState.rainTimer -= dt;
       if (envState.rainTimer <= 0) {
@@ -207,6 +222,8 @@ function initGame() {
   let colors = DEFAULT_COLORS;
   let selectedColor = DEFAULT_COLORS[0].hex;
   let chatActive = false;
+  let chatIdleTimer = null;
+  let profilePanelOpen = false;
   let nearestNpc = null;
   let nearestDoor = null;
   let nearestObject = null;
@@ -214,6 +231,7 @@ function initGame() {
   let speedBoostUntil = 0;
   let lastRestBonusAt = 0;
   let adminUI = null;
+  let combat = null;
   const pressedKeys = new Set();
 
   const transition = {
@@ -222,6 +240,31 @@ function initGame() {
     alpha: 0,
     pendingDoor: null,
   };
+
+  function setProfilePanelOpen(open) {
+    profilePanelOpen = Boolean(open);
+    hudProfilePanel?.classList.toggle('hidden', !profilePanelOpen);
+  }
+
+  hudProfileTabHint?.addEventListener('click', () => {
+    if (!localPlayer) return;
+    sfx.playUiClick();
+    setProfilePanelOpen(!profilePanelOpen);
+  });
+
+  function scheduleChatIdleFade() {
+    if (chatIdleTimer) window.clearTimeout(chatIdleTimer);
+    chatIdleTimer = window.setTimeout(() => {
+      if (!chatActive) {
+        chatContainerEl?.classList.add('chat-idle');
+      }
+    }, 4200);
+  }
+
+  function wakeChatTemporarily() {
+    chatContainerEl?.classList.remove('chat-idle');
+    scheduleChatIdleFade();
+  }
 
   function appendChatLog({ nickname, role = 'player', color, text, isSystem = false, isAnnouncement = false }) {
     const item = document.createElement('div');
@@ -251,12 +294,14 @@ function initGame() {
       chatLogEl.removeChild(chatLogEl.firstChild);
     }
     chatLogEl.scrollTop = chatLogEl.scrollHeight;
+    wakeChatTemporarily();
   }
 
   function updateOnlineCounter() {
     if (hudOnlineEl) {
       hudOnlineEl.textContent = `${network.getOnlineCount()} Online ▾`;
     }
+    syncHotbarUI();
     adminUI?.onPlayersChangedLive?.();
   }
 
@@ -310,6 +355,7 @@ function initGame() {
       fishing: fishing.exportProfile(),
       quests: quests.exportState(),
       arcadeHighScore: arcadeGame.getHighScore(),
+      combat: combat?.exportState?.() || null,
     };
   }
 
@@ -345,9 +391,13 @@ function initGame() {
   const quests = new QuestManager({
     sfx,
     onSystemMessage: (text) => appendChatLog({ text, isSystem: true }),
-    onStateChanged: () => scheduleAccountSave(),
+    onStateChanged: () => {
+      syncHotbarUI();
+      scheduleAccountSave();
+    },
     onRewardClaimed: ({ coins, xp, title }) => {
       fishing.addCoins(coins);
+      syncHotbarUI();
       if (localPlayer) {
         renderer.addFloatingText(localPlayer.x, localPlayer.y - 68, `+${coins} Koin • +${xp} XP`, '#ffe58f');
       }
@@ -357,7 +407,11 @@ function initGame() {
       });
     },
     onLevelUp: (newLevel) => {
+      combat?.syncMaxHp(true);
+      syncHotbarUI();
       if (localPlayer) {
+        // Level-Up VFX: Drop an 84px pixel light beam on the hero; flash white, then narrow out.
+        renderer.triggerLevelUpBeam(localPlayer.x, localPlayer.y);
         renderer.addFloatingText(localPlayer.x, localPlayer.y - 86, `★ LEVEL ${newLevel}! ★`, '#5eead4');
       }
     },
@@ -379,7 +433,10 @@ function initGame() {
     sfx,
     getPlayerInfo: () => localPlayer,
     getEnvState: () => envState,
-    onProfileChanged: () => scheduleAccountSave(),
+    onProfileChanged: () => {
+      syncHotbarUI();
+      scheduleAccountSave();
+    },
     onSystemMessage: (text) => appendChatLog({ text, isSystem: true }),
     onStateChange: (fishingPayload, facingDir) => {
       if (!localPlayer) return;
@@ -391,6 +448,7 @@ function initGame() {
     onFishCaught: (caught) => {
       quests.onFishCaught(caught);
       quests.addXp(caught.xp || 15);
+      syncHotbarUI();
       if (localPlayer) {
         renderer.addFloatingText(
           localPlayer.x,
@@ -411,6 +469,7 @@ function initGame() {
     onFinish: ({ score, coins, xp }) => {
       fishing.addCoins(coins);
       quests.addXp(xp);
+      syncHotbarUI();
       scheduleAccountSave();
       if (localPlayer) {
         renderer.addFloatingText(localPlayer.x, localPlayer.y - 68, `Arcade +${coins} Koin!`, '#5eead4');
@@ -420,6 +479,121 @@ function initGame() {
         isSystem: true,
       });
     },
+  });
+
+  // Starter Pack Hand Items, Pickaxe Mining, Elemental Combat & Dungeon Boss Controller
+  combat = new CombatAndMiningController({
+    renderer,
+    sfx,
+    getLocalPlayer: () => localPlayer,
+    getActiveSpace: () => getSpace(currentRoom),
+    getPlayerLevel: () => quests.state.level,
+    onAddCoins: (coins) => fishing.addCoins(coins),
+    onAddXp: (xp) => quests.addXp(xp),
+    onMineOre: () => quests.onMineOre(),
+    onDungeonKill: () => quests.onDungeonKill(),
+    onDungeonClear: (dungeonId) => quests.onDungeonClear(dungeonId),
+    onSystemMessage: (text) => appendChatLog({ text, isSystem: true }),
+    onPlayerDefeated: (dungeonName) => {
+      applyDirectTeleport({ room: 'outdoor', x: 1416, y: 1584, dir: 'down', label: null });
+      if (localPlayer) {
+        renderer.addFloatingText(localPlayer.x, localPlayer.y - 72, '🩹 Dievakuasi ke Alun-Alun!', '#f87171');
+      }
+      appendChatLog({
+        text: `🩹 Kamu tumbang di ${dungeonName} dan dievakuasi kembali ke Alun-Alun Kota dengan HP penuh.`,
+        isAnnouncement: true,
+      });
+      syncHotbarUI();
+    },
+    onStateChanged: () => {
+      syncHotbarUI();
+      scheduleAccountSave();
+      if (localPlayer) {
+        network.sendMovement(localPlayer, true);
+      }
+    },
+  });
+
+  const hotbarItemBtns = Array.from(document.querySelectorAll('[data-equip-item]'));
+  const hotbarElBtns = Array.from(document.querySelectorAll('[data-select-element]'));
+
+  function syncHotbarUI() {
+    if (hudMiniSummaryEl) {
+      const lv = quests?.state?.level || 1;
+      const coins = fishing?.profile?.coins || 0;
+      const online = network?.getOnlineCount?.() || 1;
+      hudMiniSummaryEl.textContent = `Lv.${lv} • ${coins} Koin • ${online} Online`;
+    }
+    if (!combat) return;
+    const hpPct = Math.max(0, Math.min(100, (combat.hp / Math.max(1, combat.maxHp)) * 100));
+    if (hudHpFillEl) hudHpFillEl.style.width = `${hpPct}%`;
+    if (hudHpTextEl) hudHpTextEl.textContent = `${Math.ceil(combat.hp)}/${combat.maxHp}`;
+
+    hotbarItemBtns.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.equipItem === combat.equippedItem);
+    });
+    hotbarElBtns.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.selectElement === combat.activeElement);
+    });
+    hotbarDashBtn?.classList.toggle('on-cooldown', combat.dashCooldown > 0);
+    hotbarBurstBtn?.classList.toggle('on-cooldown', combat.burstCooldown > 0);
+  }
+
+  function getMoveInputVector() {
+    let ix = 0;
+    let iy = 0;
+    if (pressedKeys.has('KeyA') || pressedKeys.has('ArrowLeft')) ix -= 1;
+    if (pressedKeys.has('KeyD') || pressedKeys.has('ArrowRight')) ix += 1;
+    if (pressedKeys.has('KeyW') || pressedKeys.has('ArrowUp')) iy -= 1;
+    if (pressedKeys.has('KeyS') || pressedKeys.has('ArrowDown')) iy += 1;
+    return { ix, iy };
+  }
+
+  function triggerHandAction() {
+    if (!localPlayer || transition.active || isAnyModalOpen() || chatActive) return;
+    if (fishing.isFishing()) {
+      fishing.attemptReel();
+      return;
+    }
+    if (combat.equippedItem === 'rod' && currentRoom === 'outdoor' && fishSpot) {
+      pressedKeys.clear();
+      fishing.startFishing(fishSpot);
+      return;
+    }
+    combat.triggerPrimaryAction();
+  }
+
+  hotbarItemBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!localPlayer || isAnyModalOpen()) return;
+      combat.equipItem(btn.dataset.equipItem);
+    });
+  });
+
+  hotbarElBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!localPlayer || isAnyModalOpen()) return;
+      combat.selectElement(btn.dataset.selectElement);
+    });
+  });
+
+  hotbarDashBtn?.addEventListener('click', () => {
+    if (!localPlayer || isAnyModalOpen() || chatActive || fishing.isFishing() || transition.active) return;
+    const { ix, iy } = getMoveInputVector();
+    combat.triggerDash(ix, iy);
+  });
+
+  hotbarBurstBtn?.addEventListener('click', () => {
+    if (!localPlayer || isAnyModalOpen() || chatActive || fishing.isFishing() || transition.active) return;
+    combat.triggerElementalBurst();
+  });
+
+  hotbarAttackBtn?.addEventListener('click', () => triggerHandAction());
+
+  gameCanvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    if (!localPlayer || isAnyModalOpen() || chatActive || fishing.isFishing() || transition.active) return;
+    triggerHandAction();
   });
 
   function isAnyModalOpen() {
@@ -456,6 +630,11 @@ function initGame() {
     fishing.cancel(true);
     closeAllModals();
     const targetSpace = getSpace(room);
+    if (targetSpace.isDungeon) {
+      targetSpace.resetEncounter();
+    } else {
+      bossHpBarEl?.classList.add('hidden');
+    }
     currentRoom = room;
     localPlayer.room = room;
     localPlayer.x = x !== null && x !== undefined ? x : targetSpace.spawnX;
@@ -470,7 +649,11 @@ function initGame() {
 
     if (minimapTitleEl) {
       minimapTitleEl.textContent =
-        room === 'outdoor' ? 'PETA KOTA ELDORIA' : `RUANG: ${targetSpace.name.toUpperCase()}`;
+        room === 'outdoor'
+          ? 'PETA KOTA ELDORIA'
+          : targetSpace.isDungeon
+            ? `DUNGEON: ${(targetSpace.shortName || targetSpace.name).toUpperCase()}`
+            : `RUANG: ${targetSpace.name.toUpperCase()}`;
     }
     hudZoneEl.textContent = targetSpace.getZoneName(localPlayer.x, localPlayer.y);
     hudCoordsEl.textContent = `${Math.round(localPlayer.x)}, ${Math.round(localPlayer.y)}`;
@@ -497,7 +680,7 @@ function initGame() {
     });
   });
 
-  // Trigger Indoor Station Interaction ([E])
+  // Trigger Indoor/Outdoor Station & Dungeon Interaction ([E])
   function interactWithObject(obj) {
     if (!obj || !localPlayer) return;
     if (obj.action === 'coffee') {
@@ -522,8 +705,13 @@ function initGame() {
       pressedKeys.clear();
       sfx.playUiClick();
       fishing.openBag();
+    } else if (obj.action === 'heal_shrine') {
+      combat?.healFull(obj.label || 'Kristal Pemulihan');
+    } else if (obj.action === 'dungeon_chest') {
+      combat?.openDungeonChest(obj);
     } else if (obj.action === 'rest') {
       sfx.playCoffeeBuff();
+      combat?.healFull('Apartemen Pelabuhan');
       triggerEmote('heart');
       const nowMs = performance.now();
       if (nowMs - lastRestBonusAt > 45000) {
@@ -816,6 +1004,11 @@ function initGame() {
   function applyRoomSwap(door) {
     const targetRoom = door.targetRoom || 'outdoor';
     const targetSpace = getSpace(targetRoom);
+    if (targetSpace.isDungeon) {
+      targetSpace.resetEncounter();
+    } else {
+      bossHpBarEl?.classList.add('hidden');
+    }
     currentRoom = targetRoom;
     localPlayer.room = targetRoom;
     localPlayer.x = door.targetX ?? targetSpace.spawnX;
@@ -829,16 +1022,23 @@ function initGame() {
 
     if (minimapTitleEl) {
       minimapTitleEl.textContent =
-        targetRoom === 'outdoor' ? 'PETA KOTA ELDORIA' : `RUANG: ${targetSpace.name.toUpperCase()}`;
+        targetRoom === 'outdoor'
+          ? 'PETA KOTA ELDORIA'
+          : targetSpace.isDungeon
+            ? `DUNGEON: ${(targetSpace.shortName || targetSpace.name).toUpperCase()}`
+            : `RUANG: ${targetSpace.name.toUpperCase()}`;
     }
 
     hudZoneEl.textContent = targetSpace.getZoneName(localPlayer.x, localPlayer.y);
+    hudCoordsEl.textContent = `${Math.round(localPlayer.x)}, ${Math.round(localPlayer.y)}`;
     quests.onEnterRoom(targetRoom);
     appendChatLog({
       text:
         targetRoom === 'outdoor'
           ? 'Keluar kembali ke jalan raya Kota Eldoria.'
-          : `Memasuki ${targetSpace.name}.`,
+          : targetSpace.isDungeon
+            ? `⚔️ Memasuki Dungeon ${targetSpace.name}! Kalahkan Boss untuk membuka Peti Harta Karun!`
+            : `Memasuki ${targetSpace.name}.`,
       isSystem: true,
     });
   }
@@ -874,10 +1074,12 @@ function initGame() {
         accountUser.username,
         typeof accountUser.save?.arcadeHighScore === 'number' ? accountUser.save.arcadeHighScore : null
       );
+      combat.setAccountState(accountUser.save?.combat || null);
     } else {
       fishing.setAccountScope(null, null);
       quests.setAccountScope(null, null);
       arcadeGame.setAccountScope(null, null);
+      combat.setAccountState(null);
     }
 
     const selfData = await network.joinGame({
@@ -905,10 +1107,14 @@ function initGame() {
       fishing: null,
       emote: null,
       speedBoost: false,
+      equippedItem: combat.equippedItem,
+      element: combat.activeElement,
+      swingProgress: 0,
       animTime: 0,
       speechBubble: null,
     };
 
+    combat.syncLocalPlayerHand();
     hudNameEl.textContent = localPlayer.nickname;
     if (hudAccountTagEl) {
       hudAccountTagEl.textContent = accountUser ? `@${accountUser.username}` : 'Tamu';
@@ -919,6 +1125,9 @@ function initGame() {
     syncAdminHudVisibility();
     drawHudAvatar(localPlayer.color);
     updateOnlineCounter();
+    setProfilePanelOpen(false);
+    bossHpBarEl?.classList.add('hidden');
+    syncHotbarUI();
     renderer.snapCameraTo(getSpace(currentRoom), localPlayer);
     sfx.playQuestClaim();
 
@@ -931,13 +1140,13 @@ function initGame() {
     chatLogEl.innerHTML = '';
     appendChatLog({
       text: accountUser
-        ? `Selamat datang, ${localPlayer.nickname} (@${accountUser.username})! Progres akun tersimpan otomatis.`
-        : `Selamat datang, ${localPlayer.nickname} (Mode Tamu)! Buat akun kapan saja untuk menyimpan progres cloud.`,
+        ? `Selamat datang, ${localPlayer.nickname} (@${accountUser.username})! Tekan [Tab] untuk Profil, [Shift] Dash, [1-3] Starter Pack, [4-7] Elemen.`
+        : `Selamat datang, ${localPlayer.nickname} (Mode Tamu)! Tekan [Tab] Profil, [Shift] Dash, [1-3] Joran/Pickaxe/Pedang, [4-7] Elemen.`,
       isSystem: true,
     });
     if (localPlayer.role === 'admin') {
       appendChatLog({
-        text: '👑 Mode ADMIN aktif! Tekan [P] atau klik tombol "👑 Admin" untuk membuka Panel Kontrol Admin, dan [O] untuk melihat daftar pemain online.',
+        text: '👑 Mode ADMIN aktif! Tekan [P] untuk Panel Admin (termasuk teleport ke Tambang & 3 Dungeon), dan [O] untuk pemain online.',
         isAnnouncement: true,
       });
     }
@@ -971,6 +1180,8 @@ function initGame() {
     fishing.cancel(true);
     closeAllModals();
     closeChatInput(false);
+    setProfilePanelOpen(false);
+    bossHpBarEl?.classList.add('hidden');
 
     localPlayer = null;
     currentRoom = 'outdoor';
@@ -997,6 +1208,8 @@ function initGame() {
     fishing.cancel(true);
     closeAllModals();
     closeChatInput(false);
+    setProfilePanelOpen(false);
+    bossHpBarEl?.classList.add('hidden');
     await network.leaveGame();
     await auth.logout();
 
@@ -1162,11 +1375,17 @@ function initGame() {
     }
   });
 
-  // Quick Chat Helpers
+  // Quick Chat Helpers (auto-fades to low opacity when idle, brightens when active/hovered)
   function openChatInput() {
     if (!localPlayer || isAnyModalOpen()) return;
     chatActive = true;
     pressedKeys.clear();
+    if (chatIdleTimer) {
+      window.clearTimeout(chatIdleTimer);
+      chatIdleTimer = null;
+    }
+    chatContainerEl?.classList.remove('chat-idle');
+    chatContainerEl?.classList.add('chat-active');
     chatInputWrap.classList.remove('hidden');
     chatHintEl.classList.add('hidden');
     chatInput.value = '';
@@ -1185,6 +1404,8 @@ function initGame() {
     chatInput.blur();
     chatInputWrap.classList.add('hidden');
     chatHintEl.classList.remove('hidden');
+    chatContainerEl?.classList.remove('chat-active');
+    scheduleChatIdleFade();
     gameCanvas.focus();
   }
 
@@ -1231,6 +1452,7 @@ function initGame() {
   document.getElementById('touch-btn-f')?.addEventListener('click', () => {
     if (fishing.isFishing()) fishing.attemptReel();
     else if (currentRoom === 'outdoor' && fishSpot) fishing.startFishing(fishSpot);
+    else triggerHandAction();
   });
   document.getElementById('touch-btn-i')?.addEventListener('click', () => fishing.toggleBag());
   document.getElementById('touch-btn-chat')?.addEventListener('click', () => openChatInput());
@@ -1319,6 +1541,14 @@ function initGame() {
       return;
     }
 
+    // [Tab] Toggle Hidden Profile HUD Panel
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      sfx.playUiClick();
+      setProfilePanelOpen(!profilePanelOpen);
+      return;
+    }
+
     if (fishing.isFishing()) {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -1336,6 +1566,30 @@ function initGame() {
     if (e.key === 'Enter') {
       e.preventDefault();
       openChatInput();
+      return;
+    }
+
+    // [Shift] Dash — Pops 3 tall air rings along the path (74, 56, 40px radius)
+    if (e.key === 'Shift') {
+      e.preventDefault();
+      if (!e.repeat) {
+        const { ix, iy } = getMoveInputVector();
+        combat.triggerDash(ix, iy);
+      }
+      return;
+    }
+
+    // [Space] Use Equipped Hand Item (Pickaxe Mine / Elemental Attack / Rod Reel)
+    if (e.code === 'Space' || e.key === ' ') {
+      e.preventDefault();
+      triggerHandAction();
+      return;
+    }
+
+    // [R] Elemental Burst AoE Skill
+    if (e.key === 'r' || e.key === 'R') {
+      e.preventDefault();
+      combat.triggerElementalBurst();
       return;
     }
 
@@ -1383,6 +1637,7 @@ function initGame() {
       if (currentRoom === 'outdoor' && fishSpot) {
         e.preventDefault();
         pressedKeys.clear();
+        combat.equipItem('rod');
         fishing.startFishing(fishSpot);
       }
       return;
@@ -1394,11 +1649,42 @@ function initGame() {
       return;
     }
 
-    // Quick Emotes (keys 1..6 when exploring)
-    const emoteIdx = Number(e.key) - 1;
-    if (emoteIdx >= 0 && emoteIdx < EMOTE_KEYS.length) {
+    // Starter Pack Hand Items ([1] Joran, [2] Pickaxe, [3] Pedang Elemen)
+    if (e.key === '1') {
       e.preventDefault();
-      triggerEmote(EMOTE_KEYS[emoteIdx]);
+      combat.equipItem('rod');
+      return;
+    }
+    if (e.key === '2') {
+      e.preventDefault();
+      combat.equipItem('pickaxe');
+      return;
+    }
+    if (e.key === '3') {
+      e.preventDefault();
+      combat.equipItem('blade');
+      return;
+    }
+
+    // Elemental Powers ([4] Api, [5] Es, [6] Petir, [7] Angin)
+    if (e.key === '4') {
+      e.preventDefault();
+      combat.selectElement('fire');
+      return;
+    }
+    if (e.key === '5') {
+      e.preventDefault();
+      combat.selectElement('ice');
+      return;
+    }
+    if (e.key === '6') {
+      e.preventDefault();
+      combat.selectElement('lightning');
+      return;
+    }
+    if (e.key === '7') {
+      e.preventDefault();
+      combat.selectElement('wind');
       return;
     }
 
@@ -1461,12 +1747,14 @@ function initGame() {
       return;
     }
 
-    let ix = 0;
-    let iy = 0;
-    if (pressedKeys.has('KeyA') || pressedKeys.has('ArrowLeft')) ix -= 1;
-    if (pressedKeys.has('KeyD') || pressedKeys.has('ArrowRight')) ix += 1;
-    if (pressedKeys.has('KeyW') || pressedKeys.has('ArrowUp')) iy -= 1;
-    if (pressedKeys.has('KeyS') || pressedKeys.has('ArrowDown')) iy += 1;
+    if (combat && combat.dashActiveTimer > 0) {
+      localPlayer.moving = true;
+      localPlayer.animTime += dt * 1.8;
+      network.sendMovement(localPlayer, false);
+      return;
+    }
+
+    let { ix, iy } = getMoveInputVector();
 
     if (ix !== 0 || iy !== 0) {
       if (ix !== 0 && iy !== 0) {
@@ -1542,6 +1830,7 @@ function initGame() {
     updateEnvironment(dt);
     updateTransition(dt);
     updateLocalPlayer(dt, now, activeSpace);
+    combat.update(dt, now);
     fishing.update(dt);
     network.updateRemotePlayers(dt);
     npcManager.update(dt, localPlayer, currentRoom);
@@ -1558,15 +1847,28 @@ function initGame() {
     renderer.updateParticles(dt, currentRoom === 'outdoor' && envState.isRaining);
 
     nearestNpc = localPlayer ? npcManager.findNearestInteractable(localPlayer, currentRoom) : null;
-    nearestObject =
-      localPlayer && currentRoom !== 'outdoor'
-        ? findNearestTarget(activeSpace.interactables, localPlayer)
-        : null;
+    nearestObject = localPlayer ? findNearestTarget(activeSpace.interactables, localPlayer) : null;
     nearestDoor = localPlayer ? findNearestTarget(activeSpace.doors, localPlayer) : null;
     fishSpot =
       localPlayer && currentRoom === 'outdoor'
         ? outdoorWorld.findFishableWater(localPlayer.x, localPlayer.y)
         : null;
+
+    // Update Top-Center Dungeon Boss HP Gauge
+    const activeBoss = localPlayer ? combat.getActiveBoss() : null;
+    if (bossHpBarEl) {
+      if (activeBoss) {
+        bossHpBarEl.classList.remove('hidden');
+        if (bossHpNameEl) bossHpNameEl.textContent = `👑 ${activeBoss.name}`;
+        if (bossHpTextEl) bossHpTextEl.textContent = `${Math.ceil(activeBoss.hp)} / ${activeBoss.maxHp}`;
+        if (bossHpFillEl) {
+          const pct = Math.max(0, Math.min(100, (activeBoss.hp / Math.max(1, activeBoss.maxHp)) * 100));
+          bossHpFillEl.style.width = `${pct}%`;
+        }
+      } else {
+        bossHpBarEl.classList.add('hidden');
+      }
+    }
 
     // Update contextual bottom-center action buttons
     if (hudDoorBtn) {
@@ -1614,6 +1916,7 @@ function initGame() {
       if (localPlayer) {
         hudCoordsEl.textContent = `${Math.round(localPlayer.x)}, ${Math.round(localPlayer.y)}`;
         hudZoneEl.textContent = activeSpace.getZoneName(localPlayer.x, localPlayer.y);
+        syncHotbarUI();
         if (hudBuffEl) {
           const boostSec = Math.ceil((speedBoostUntil - now) / 1000);
           if (boostSec > 0) {

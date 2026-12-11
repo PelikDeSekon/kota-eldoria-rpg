@@ -305,9 +305,22 @@ function sanitizeSavePayload(raw) {
       xp: Math.max(0, Math.round(Number(q.xp) || 0)),
       progress: q.progress && typeof q.progress === 'object' ? q.progress : {},
       claimed: q.claimed && typeof q.claimed === 'object' ? q.claimed : {},
-      visitedRooms: Array.isArray(q.visitedRooms) ? q.visitedRooms.slice(0, 12) : [],
+      visitedRooms: Array.isArray(q.visitedRooms) ? q.visitedRooms.slice(0, 16) : [],
     },
     arcadeHighScore: Math.max(0, Math.round(Number(raw.arcadeHighScore) || 0)),
+    combat: {
+      equippedItem: ['rod', 'pickaxe', 'blade'].includes(raw.combat?.equippedItem)
+        ? raw.combat.equippedItem
+        : 'pickaxe',
+      activeElement: ['fire', 'ice', 'lightning', 'wind'].includes(raw.combat?.activeElement)
+        ? raw.combat.activeElement
+        : 'fire',
+      oresCollected: Math.max(0, Math.round(Number(raw.combat?.oresCollected) || 0)),
+      dungeonsCleared:
+        raw.combat?.dungeonsCleared && typeof raw.combat.dungeonsCleared === 'object'
+          ? raw.combat.dungeonsCleared
+          : {},
+    },
   };
 }
 

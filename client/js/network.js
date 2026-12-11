@@ -142,6 +142,12 @@ export class NetworkClient {
       if (update.emote !== undefined) {
         remote.emote = update.emote;
       }
+      if (update.equippedItem !== undefined) {
+        remote.equippedItem = update.equippedItem;
+      }
+      if (update.element !== undefined) {
+        remote.element = update.element;
+      }
       remote.lastUpdateAt = performance.now();
     });
 
@@ -492,6 +498,8 @@ export class NetworkClient {
       existing.moving = Boolean(p.moving);
       existing.fishing = p.fishing ?? null;
       existing.emote = p.emote ?? null;
+      existing.equippedItem = p.equippedItem || existing.equippedItem || 'pickaxe';
+      existing.element = p.element || existing.element || 'fire';
       existing.username = p.username ?? existing.username ?? null;
       existing.role = p.role || existing.role || 'player';
       existing.muted = Boolean(p.muted);
@@ -516,6 +524,8 @@ export class NetworkClient {
       moving: Boolean(p.moving),
       fishing: p.fishing ?? null,
       emote: p.emote ?? null,
+      equippedItem: p.equippedItem || 'pickaxe',
+      element: p.element || 'fire',
       animTime: Math.random() * 2,
       lastUpdateAt: performance.now(),
       speechBubble: null,
@@ -531,6 +541,7 @@ export class NetworkClient {
       ? `${player.fishing.phase}:${player.fishing.bobberX}:${player.fishing.bobberY}`
       : '';
     const emoteKey = player.emote ? `${player.emote.id}:${player.emote.expiresAt}` : '';
+    const handKey = `${player.equippedItem || 'pickaxe'}:${player.element || 'fire'}`;
     const movedEnough =
       Math.abs(player.x - this.lastSentState.x) > 0.6 ||
       Math.abs(player.y - this.lastSentState.y) > 0.6;
@@ -539,7 +550,8 @@ export class NetworkClient {
       player.moving !== this.lastSentState.moving ||
       (player.room || 'outdoor') !== this.lastSentState.room ||
       fishingKey !== this.lastSentState.fishingKey ||
-      emoteKey !== this.lastSentState.emoteKey;
+      emoteKey !== this.lastSentState.emoteKey ||
+      handKey !== this.lastSentState.handKey;
 
     if (!force && !stateChanged && (!movedEnough || now - this.lastSendTime < minInterval)) {
       return;
@@ -554,6 +566,7 @@ export class NetworkClient {
       room: player.room || 'outdoor',
       fishingKey,
       emoteKey,
+      handKey,
     };
 
     const payload = {
@@ -564,6 +577,8 @@ export class NetworkClient {
       moving: player.moving,
       fishing: player.fishing || null,
       emote: player.emote || null,
+      equippedItem: player.equippedItem || 'pickaxe',
+      element: player.element || 'fire',
     };
 
     if (this.mode === 'socket' && this.socket?.connected) {

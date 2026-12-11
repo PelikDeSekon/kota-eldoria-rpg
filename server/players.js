@@ -5,8 +5,8 @@
 
 import crypto from 'node:crypto';
 
-export const WORLD_WIDTH = 2880;
-export const WORLD_HEIGHT = 2880;
+export const WORLD_WIDTH = 4032;
+export const WORLD_HEIGHT = 4032;
 
 export const VALID_ROOMS = new Set([
   'outdoor',
@@ -15,6 +15,9 @@ export const VALID_ROOMS = new Set([
   'interior_mart',
   'interior_apartment',
   'interior_arcade',
+  'dungeon_crystal',
+  'dungeon_ember',
+  'dungeon_storm',
 ]);
 
 export const ALLOWED_COLORS = [
@@ -63,7 +66,21 @@ export const ROOM_LABELS = {
   interior_mart: 'Mart 24 & Toko Pancing',
   interior_apartment: 'Apartemen Pelabuhan',
   interior_arcade: 'Pixel Zone Arcade',
+  dungeon_crystal: 'Dungeon: Gua Kristal',
+  dungeon_ember: 'Dungeon: Ruang Bara',
+  dungeon_storm: 'Dungeon: Kuil Badai',
 };
+
+const VALID_ITEMS = new Set(['rod', 'pickaxe', 'blade']);
+const VALID_ELEMENTS = new Set(['fire', 'ice', 'lightning', 'wind']);
+
+function sanitizeEquippedItem(raw) {
+  return VALID_ITEMS.has(raw) ? raw : 'pickaxe';
+}
+
+function sanitizeElement(raw) {
+  return VALID_ELEMENTS.has(raw) ? raw : 'fire';
+}
 
 export function sanitizeNickname(raw) {
   const cleaned = String(raw ?? '')
@@ -160,6 +177,8 @@ export function createPlayer(
     moving: false,
     fishing: null,
     emote: null,
+    equippedItem: 'pickaxe',
+    element: 'fire',
     muted: Boolean(normUser && mutedUsernames.has(normUser)),
     transport,
     joinedAt: now,
@@ -202,12 +221,11 @@ export function ensurePlayer(playerId, fallback = {}) {
   const existing = players.get(playerId);
   if (existing) return existing;
   if (!playerId) return null;
-  // Do not silently resurrect a player that was explicitly kicked
   if (kickedPlayers.has(playerId)) return null;
 
   const now = Date.now();
   const room = sanitizeRoom(fallback.room);
-  const maxDim = room === 'outdoor' ? WORLD_WIDTH : 960;
+  const maxDim = room === 'outdoor' ? WORLD_WIDTH : 1400;
   const normUser = fallback.username ? String(fallback.username).trim().toLowerCase() : null;
   const safeRole = fallback.role === 'admin' ? 'admin' : 'player';
 
@@ -224,6 +242,8 @@ export function ensurePlayer(playerId, fallback = {}) {
     moving: Boolean(fallback.moving),
     fishing: sanitizeFishingState(fallback.fishing),
     emote: sanitizeEmote(fallback.emote),
+    equippedItem: sanitizeEquippedItem(fallback.equippedItem),
+    element: sanitizeElement(fallback.element),
     muted: Boolean(normUser && mutedUsernames.has(normUser)),
     transport: 'http',
     joinedAt: now,
@@ -247,7 +267,7 @@ export function updatePlayerMovement(playerId, payload) {
   if (payload?.room !== undefined) {
     player.room = sanitizeRoom(payload.room);
   }
-  const maxDim = player.room === 'outdoor' ? WORLD_WIDTH : 960;
+  const maxDim = player.room === 'outdoor' ? WORLD_WIDTH : 1400;
   player.x = clampCoord(payload?.x, maxDim, player.x);
   player.y = clampCoord(payload?.y, maxDim, player.y);
   if (validDirs.has(payload?.dir)) {
@@ -259,6 +279,12 @@ export function updatePlayerMovement(playerId, payload) {
   }
   if (payload?.emote !== undefined) {
     player.emote = sanitizeEmote(payload.emote);
+  }
+  if (payload?.equippedItem !== undefined) {
+    player.equippedItem = sanitizeEquippedItem(payload.equippedItem);
+  }
+  if (payload?.element !== undefined) {
+    player.element = sanitizeElement(payload.element);
   }
   player.lastSeen = Date.now();
   return player;

@@ -2215,3 +2215,296 @@ kbd {
     justify-content: flex-start;
   }
 }
+
+/* =====================================================================
+   v3.0 Expansion: [Tab] Profile Toggle, Idle Chat Fade, Boss Bar & Hotbar
+   ===================================================================== */
+
+.hud-profile-tab-hint {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  z-index: 16;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  color: #f3e8ce;
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 0.85;
+  transition: opacity 0.16s ease, border-color 0.16s ease;
+}
+
+.hud-profile-tab-hint:hover {
+  opacity: 1;
+  border-color: var(--accent-gold);
+}
+
+.hud-profile-tab-hint kbd {
+  padding: 1px 5px;
+  background: var(--accent-gold);
+  color: #19140a;
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* Shift full Profile Panel cleanly down just below the [Tab] toggle pill when expanded */
+#hud-profile-panel.hud-top-left-stack {
+  top: 50px;
+}
+
+/* Smooth Low-Opacity Idle Chat Log (brightens on hover, typing, or new messages) */
+.hud-chat {
+  transition: opacity 0.45s ease;
+}
+
+.hud-chat.chat-idle {
+  opacity: 0.28;
+}
+
+.hud-chat.chat-idle:hover,
+.hud-chat.chat-active,
+.hud-chat:focus-within {
+  opacity: 0.96;
+}
+
+/* Minimap Dungeon Legend Dot */
+.dot-dungeon {
+  background: #c084fc;
+}
+
+/* Top-Center Dungeon Boss HP Bar */
+.boss-hp-bar {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, calc(100vw - 380px));
+  padding: 8px 12px;
+  z-index: 20;
+  border-color: #f59e0b;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65), 0 0 14px rgba(245, 158, 11, 0.25);
+}
+
+.boss-hp-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 5px;
+}
+
+.boss-hp-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: #fde047;
+  letter-spacing: 0.04em;
+}
+
+.boss-hp-text {
+  font-size: 11px;
+  color: #fecaca;
+}
+
+.boss-hp-track {
+  width: 100%;
+  height: 10px;
+  background: rgba(15, 18, 28, 0.95);
+  border: 1px solid #991b1b;
+}
+
+.boss-hp-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #dc2626 0%, #f97316 65%, #facc15 100%);
+  transition: width 0.14s ease;
+}
+
+/* Bottom-Center Starter Pack Hand Items & Elemental Power Hotbar */
+.action-hotbar {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 10px;
+  pointer-events: auto;
+  max-width: calc(100vw - 360px);
+}
+
+.hotbar-vitals-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hp-gauge {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 130px;
+}
+
+.hp-icon {
+  font-size: 12px;
+}
+
+.hp-track {
+  flex: 1;
+  height: 9px;
+  background: rgba(18, 22, 32, 0.95);
+  border: 1px solid rgba(248, 113, 113, 0.55);
+}
+
+.hp-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #ef4444 0%, #22c55e 100%);
+  transition: width 0.15s ease;
+}
+
+.hp-text {
+  font-size: 10px;
+  font-weight: 700;
+  color: #fee2e2;
+  min-width: 48px;
+}
+
+.hotbar-skill-pill {
+  padding: 3px 7px;
+  background: rgba(18, 28, 42, 0.92);
+  border: 1px solid rgba(125, 211, 252, 0.55);
+  color: #bae6fd;
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hotbar-skill-pill.on-cooldown {
+  opacity: 0.5;
+  border-color: var(--border-slate);
+  color: var(--text-dim);
+}
+
+.hotbar-burst-pill {
+  border-color: rgba(250, 204, 21, 0.65);
+  color: #fef08a;
+}
+
+.hotbar-skill-pill kbd,
+.hotbar-use-btn kbd {
+  padding: 0 3px;
+  background: rgba(255, 255, 255, 0.14);
+  font-family: var(--font-pixel);
+  font-size: 9px;
+}
+
+.hotbar-slots-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.hotbar-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hotbar-divider {
+  width: 1px;
+  height: 26px;
+  background: rgba(212, 174, 102, 0.35);
+}
+
+.hotbar-slot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  background: rgba(18, 25, 38, 0.92);
+  border: 1px solid var(--border-slate);
+  color: var(--text-muted);
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.hotbar-slot:hover {
+  border-color: #d6c39a;
+  color: var(--text-main);
+}
+
+.hotbar-slot.active {
+  background: rgba(240, 196, 86, 0.24);
+  border: 2px solid var(--accent-gold);
+  color: #fff6df;
+}
+
+.hotbar-el-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 6px;
+  background: rgba(18, 25, 38, 0.92);
+  border: 1px solid var(--border-slate);
+  color: var(--text-main);
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.hotbar-el-btn.active {
+  border: 2px solid var(--accent-cyan);
+  background: rgba(56, 189, 248, 0.22);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.35);
+}
+
+.slot-key {
+  font-size: 9px;
+  color: var(--accent-gold);
+  font-weight: 700;
+}
+
+.hotbar-use-btn {
+  padding: 5px 9px;
+  background: linear-gradient(180deg, #dfaf48 0%, #bd8627 100%);
+  border: 1px solid #f7dc94;
+  color: #19140a;
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hud-quick-actions {
+  bottom: 100px;
+}
+
+.fishing-bar-panel {
+  bottom: 102px;
+}
+
+.hud.dialog-open .action-hotbar {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .action-hotbar {
+    max-width: calc(100vw - 24px);
+  }
+  .slot-lbl {
+    display: none;
+  }
+}

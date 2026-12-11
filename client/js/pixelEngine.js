@@ -5,6 +5,8 @@
  * NPC portraits, and pixel fish icons with ZERO external image URLs.
  */
 
+import { createDungeonAndWorldAssets } from './dungeonSprites.js';
+
 export const PIXEL = 3; // 1 virtual pixel = 3x3 world px
 export const TILE_PIXELS = 16;
 export const TILE_SIZE = TILE_PIXELS * PIXEL; // 48x48 px per tile
@@ -2065,6 +2067,13 @@ export function createAssetAtlas() {
       return playerSpriteCache.get(key);
     },
   };
+
+  const extraAssets = createDungeonAndWorldAssets();
+  Object.assign(atlas.tiles, extraAssets.tiles);
+  Object.assign(atlas.props, extraAssets.props);
+  atlas.handItems = extraAssets.handItems;
+  atlas.ores = extraAssets.ores;
+  atlas.monsters = extraAssets.monsters;
 
   for (const [id, cfg] of Object.entries(NPC_SPRITE_CONFIGS)) {
     atlas.npcs[id] = buildCharacterSpriteSet(cfg);

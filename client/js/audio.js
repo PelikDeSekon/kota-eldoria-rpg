@@ -126,4 +126,47 @@ export class SoundEngine {
       this.tone(180, 0.14, 'sawtooth', 0.07, 0);
     }
   }
+
+  playDash() {
+    this.tone(540, 0.06, 'sine', 0.07, 0);
+    this.tone(780, 0.07, 'triangle', 0.07, 0.03);
+    this.tone(360, 0.09, 'sine', 0.05, 0.07);
+  }
+
+  playPickaxeHit() {
+    this.tone(760, 0.04, 'square', 0.07, 0);
+    this.tone(420, 0.06, 'triangle', 0.06, 0.03);
+  }
+
+  playOreBreak() {
+    [660, 880, 1175].forEach((n, i) => this.tone(n, 0.08, 'square', 0.07, i * 0.045));
+  }
+
+  playElementHit(element) {
+    if (element === 'fire') {
+      this.tone(240, 0.09, 'sawtooth', 0.08, 0);
+      this.tone(160, 0.11, 'sawtooth', 0.07, 0.04);
+    } else if (element === 'ice') {
+      this.tone(1180, 0.06, 'triangle', 0.08, 0);
+      this.tone(1520, 0.08, 'sine', 0.07, 0.04);
+    } else if (element === 'lightning') {
+      this.tone(1420, 0.04, 'sawtooth', 0.07, 0);
+      this.tone(920, 0.05, 'square', 0.08, 0.03);
+      this.tone(1680, 0.06, 'sawtooth', 0.06, 0.06);
+    } else {
+      this.tone(620, 0.07, 'sine', 0.07, 0);
+      this.tone(860, 0.09, 'triangle', 0.06, 0.04);
+    }
+  }
+
+  playPlayerHurt() {
+    this.tone(190, 0.09, 'sawtooth', 0.09, 0);
+    this.tone(130, 0.12, 'square', 0.08, 0.06);
+  }
+
+  playBossDefeat() {
+    [523, 659, 784, 1046, 1318, 1568].forEach((n, i) =>
+      this.tone(n, i === 5 ? 0.28 : 0.1, 'square', 0.08, i * 0.07)
+    );
+  }
 }

@@ -188,12 +188,12 @@
 
       <footer class="join-controls-strip">
         <span><kbd>WASD</kbd> Jalan</span>
-        <span><kbd>E</kbd> Gedung / NPC</span>
-        <span><kbd>F</kbd> Mancing RNG</span>
-        <span><kbd>I</kbd> Tas &amp; Fishdex</span>
-        <span><kbd>Q</kbd> Misi</span>
-        <span><kbd>O</kbd> Online</span>
-        <span><kbd>1-6</kbd> Emote</span>
+        <span><kbd>Shift</kbd> Dash</span>
+        <span><kbd>Tab</kbd> Profil</span>
+        <span><kbd>1-3</kbd> Item</span>
+        <span><kbd>4-7</kbd> Elemen</span>
+        <span><kbd>Space</kbd> Serang / Tambang</span>
+        <span><kbd>E</kbd> Gedung / Dungeon</span>
       </footer>
     </div>
   </section>
@@ -206,8 +206,32 @@
       <span id="admin-broadcast-text" class="broadcast-text"></span>
     </div>
 
-    <!-- Top-Left Player Status, Level/XP, Coins, Rod, Toolbar & Active Quest -->
-    <div class="hud-top-left-stack">
+    <!-- Top-Center Dungeon Boss HP Bar -->
+    <div id="boss-hp-bar" class="hud-panel boss-hp-bar hidden" role="status">
+      <div class="boss-hp-head">
+        <span id="boss-hp-name" class="boss-hp-name">👑 Raja Slime Aether</span>
+        <span id="boss-hp-text" class="boss-hp-text">230 / 230</span>
+      </div>
+      <div class="boss-hp-track">
+        <div id="boss-hp-fill" class="boss-hp-fill" style="width:100%"></div>
+      </div>
+    </div>
+
+    <!-- Compact Top-Left [Tab] Profile Toggle Pill (shown while full Profile panel is hidden!) -->
+    <button
+      id="hud-profile-tab-hint"
+      type="button"
+      class="hud-panel hud-profile-tab-hint"
+      title="Tekan tombol Tab untuk membuka/menutup Panel Profil"
+    >
+      <kbd>Tab</kbd>
+      <span>Profil</span>
+      <span class="hud-sep">•</span>
+      <span id="hud-mini-summary">Lv.1 • 0 Koin • 1 Online</span>
+    </button>
+
+    <!-- Top-Left Full Profile Panel (Hidden by default; toggled via Tab key!) -->
+    <div id="hud-profile-panel" class="hud-top-left-stack hidden">
       <aside class="hud-panel hud-status">
         <div class="hud-avatar-frame">
           <canvas id="hud-avatar-canvas" width="36" height="45"></canvas>
@@ -271,7 +295,7 @@
         <span><i class="dot dot-self"></i>Kamu</span>
         <span><i class="dot dot-npc"></i>NPC</span>
         <span><i class="dot dot-pier"></i>Pancing</span>
-        <span><i class="dot dot-other"></i>Pemain</span>
+        <span><i class="dot dot-dungeon"></i>Dungeon</span>
       </div>
       <div class="env-clock-row">
         <span id="hud-time-text" class="env-time-text">☀️ 09:30 Pagi</span>
@@ -300,6 +324,56 @@
       </button>
     </div>
 
+    <!-- Bottom-Center Compact Starter Pack Hand Items, 4 Elements & HP/Dash Bar -->
+    <section id="action-hotbar" class="hud-panel action-hotbar" aria-label="Hotbar Starter Pack dan Elemen">
+      <div class="hotbar-vitals-row">
+        <div class="hp-gauge" title="Kesehatan Karakter (HP)">
+          <span class="hp-icon">❤️</span>
+          <div class="hp-track">
+            <div id="hud-hp-fill" class="hp-fill" style="width:100%"></div>
+          </div>
+          <span id="hud-hp-text" class="hp-text">100/100</span>
+        </div>
+        <button id="hotbar-dash-btn" type="button" class="hotbar-skill-pill" title="Dash [Shift]">
+          💨 Dash <kbd>Shift</kbd>
+        </button>
+        <button id="hotbar-burst-btn" type="button" class="hotbar-skill-pill hotbar-burst-pill" title="Ledakan Elemen AoE [R]">
+          ✨ Burst <kbd>R</kbd>
+        </button>
+      </div>
+      <div class="hotbar-slots-row">
+        <div class="hotbar-group" aria-label="Item Tangan Starter Pack">
+          <button type="button" class="hotbar-slot" data-equip-item="rod" title="Joran Pancing [1]">
+            <span class="slot-key">1</span><span>🎣</span><span class="slot-lbl">Joran</span>
+          </button>
+          <button type="button" class="hotbar-slot active" data-equip-item="pickaxe" title="Pickaxe Tambang [2]">
+            <span class="slot-key">2</span><span>⛏️</span><span class="slot-lbl">Pickaxe</span>
+          </button>
+          <button type="button" class="hotbar-slot" data-equip-item="blade" title="Pedang Elemen [3]">
+            <span class="slot-key">3</span><span>⚔️</span><span class="slot-lbl">Elemen</span>
+          </button>
+        </div>
+        <div class="hotbar-divider"></div>
+        <div class="hotbar-group" aria-label="Pilih Kekuatan Elemen">
+          <button type="button" class="hotbar-el-btn active" data-select-element="fire" title="Elemen Api [4] — Burn DoT">
+            <span class="slot-key">4</span>🔥
+          </button>
+          <button type="button" class="hotbar-el-btn" data-select-element="ice" title="Elemen Es [5] — Freeze">
+            <span class="slot-key">5</span>❄️
+          </button>
+          <button type="button" class="hotbar-el-btn" data-select-element="lightning" title="Elemen Petir [6] — Chain">
+            <span class="slot-key">6</span>⚡
+          </button>
+          <button type="button" class="hotbar-el-btn" data-select-element="wind" title="Elemen Angin [7] — Knockback">
+            <span class="slot-key">7</span>🌪️
+          </button>
+        </div>
+        <button id="hotbar-attack-btn" type="button" class="hotbar-use-btn" title="Serang / Tambang [Space atau Klik]">
+          ⚡ Pakai <kbd>Space</kbd>
+        </button>
+      </div>
+    </section>
+
     <!-- Bottom-Center Interactive RNG Fishing Timing Bar -->
     <section id="fishing-bar-panel" class="hud-panel fishing-bar-panel hidden" aria-label="Aktivitas Memancing">
       <div class="fishing-bar-top">
@@ -323,8 +397,8 @@
       </button>
     </section>
 
-    <!-- Bottom-Left Compact Chat Log & Quick Chat Input -->
-    <section id="chat-container" class="hud-panel hud-chat" aria-label="Log obrolan dunia">
+    <!-- Bottom-Left Compact Chat Log & Quick Chat Input (auto-fades opacity when idle!) -->
+    <section id="chat-container" class="hud-panel hud-chat chat-idle" aria-label="Log obrolan dunia">
       <div id="chat-log" class="chat-log"></div>
       <div id="chat-hint" class="chat-hint">Tekan <kbd>Enter</kbd> untuk mengobrol...</div>
       <div id="chat-input-wrap" class="chat-input-wrap hidden">
@@ -602,6 +676,11 @@
             <div class="admin-btn-grid">
               <button type="button" class="admin-action-card" data-tp-preset="square">🏛️ Alun-Alun Kota</button>
               <button type="button" class="admin-action-card" data-tp-preset="pier">⚓ Dermaga Pelabuhan</button>
+              <button type="button" class="admin-action-card" data-tp-preset="quarry">⛏️ Tambang Kristal</button>
+              <button type="button" class="admin-action-card" data-tp-preset="dungeon_crystal">💎 Dungeon: Gua Kristal</button>
+              <button type="button" class="admin-action-card" data-tp-preset="dungeon_ember">🔥 Dungeon: Ruang Bara</button>
+              <button type="button" class="admin-action-card" data-tp-preset="dungeon_storm">⚡ Dungeon: Kuil Badai</button>
+              <button type="button" class="admin-action-card" data-tp-preset="lighthouse">🗼 Mercusuar Selatan</button>
               <button type="button" class="admin-action-card" data-tp-preset="cafe">☕ Kafe Kopi Senja</button>
               <button type="button" class="admin-action-card" data-tp-preset="cityhall">🏛️ Balai Kota</button>
               <button type="button" class="admin-action-card" data-tp-preset="mart">🏪 Mart 24 &amp; Pancing</button>

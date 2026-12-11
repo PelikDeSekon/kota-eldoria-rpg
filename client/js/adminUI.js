@@ -10,6 +10,11 @@
 const TELEPORT_PRESETS = {
   square: { label: 'Alun-Alun Kota', room: 'outdoor', x: 1416, y: 1584, dir: 'up' },
   pier: { label: 'Dermaga Pelabuhan', room: 'outdoor', x: 941, y: 2040, dir: 'left' },
+  quarry: { label: 'Distrik Tambang Kristal', room: 'outdoor', x: 2980, y: 1410, dir: 'right' },
+  lighthouse: { label: 'Tanjung Mercusuar Selatan', room: 'outdoor', x: 1416, y: 3420, dir: 'down' },
+  dungeon_crystal: { label: 'Dungeon: Gua Kristal Goblin', room: 'dungeon_crystal' },
+  dungeon_ember: { label: 'Dungeon: Ruang Bawah Tanah Bara', room: 'dungeon_ember' },
+  dungeon_storm: { label: 'Dungeon: Kuil Badai Kuno', room: 'dungeon_storm' },
   cafe: { label: 'Kafe Kopi Senja', room: 'interior_cafe' },
   cityhall: { label: 'Balai Kota Eldoria', room: 'interior_cityhall' },
   mart: { label: 'Mart 24 & Toko Pancing', room: 'interior_mart' },
@@ -33,6 +38,9 @@ export const ROOM_NAMES = {
   interior_mart: 'Mart 24 & Toko Pancing',
   interior_apartment: 'Apartemen Pelabuhan',
   interior_arcade: 'Pixel Zone Arcade',
+  dungeon_crystal: 'Dungeon: Gua Kristal',
+  dungeon_ember: 'Dungeon: Ruang Bara',
+  dungeon_storm: 'Dungeon: Kuil Badai',
 };
 
 export class OnlineAndAdminUI {

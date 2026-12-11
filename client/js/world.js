@@ -7,10 +7,10 @@
 
 import { TILE_SIZE } from './pixelEngine.js';
 
-export const MAP_COLS = 60;
-export const MAP_ROWS = 60;
-export const WORLD_WIDTH = MAP_COLS * TILE_SIZE; // 2880 px
-export const WORLD_HEIGHT = MAP_ROWS * TILE_SIZE; // 2880 px
+export const MAP_COLS = 84;
+export const MAP_ROWS = 84;
+export const WORLD_WIDTH = MAP_COLS * TILE_SIZE; // 4032 px
+export const WORLD_HEIGHT = MAP_ROWS * TILE_SIZE; // 4032 px
 
 export const TILE_TYPE = {
   GRASS: 0,
@@ -25,6 +25,8 @@ export const TILE_TYPE = {
   SEAWALL: 9,
   PIER: 10,
   BRIDGE: 11,
+  QUARRY: 12,
+  RUIN: 13,
 };
 
 function hash2D(x, y) {
@@ -39,8 +41,10 @@ export function createWorld(atlas) {
   const colliders = [];
   const props = [];
   const waterTileList = [];
-  const doors = []; // Enterable city building doors
+  const doors = []; // Enterable city building doors & dungeon portals
   const fishingSpots = []; // Highlighted pier fishing spots
+  const oreNodes = []; // Mineable crystal & mineral veins (for Starter Pickaxe!)
+  const interactables = []; // Outdoor interactive stations (Healing Shrine!)
 
   const setTile = (tx, ty, type) => {
     if (tx < 0 || ty < 0 || tx >= MAP_COLS || ty >= MAP_ROWS) return;
@@ -62,7 +66,12 @@ export function createWorld(atlas) {
   // 1. Base urban city park grass
   fillRect(0, 0, MAP_COLS - 1, MAP_ROWS - 1, TILE_TYPE.GRASS);
 
-  // 2. Waterfront Canal & Harbor Bay (West & Southwest)
+  // 1b. Expanded East Crystal Quarry District (tx 57..80, ty 14..48)
+  fillRect(57, 14, 80, 48, TILE_TYPE.QUARRY);
+  // 1c. Expanded Southeast Ancient Ruins & Dungeon Valley (tx 55..81, ty 51..80)
+  fillRect(55, 51, 81, 80, TILE_TYPE.RUIN);
+
+  // 2. Waterfront Canal, Harbor Bay & Expanded Southern Deep-Sea Bay
   for (let ty = 0; ty <= 34; ty += 1) {
     const bend = Math.round(Math.sin(ty * 0.14) * 1.1);
     const rx = 18 + bend;
@@ -80,6 +89,20 @@ export function createWorld(atlas) {
       }
     }
   }
+  // Southern Deep-Sea Bay (ty 63..81, tx 6..26) connected smoothly south of Harbor Bay!
+  for (let ty = 63; ty <= 81; ty += 1) {
+    for (let tx = 6; tx <= 26; tx += 1) {
+      const dx = (tx - 15.5) / 9.2;
+      const dy = (ty - 73) / 7.8;
+      const d = dx * dx + dy * dy;
+      if (d <= 0.92) {
+        setTile(tx, ty, TILE_TYPE.WATER);
+      } else if (d <= 1.2 && getTile(tx, ty) !== TILE_TYPE.WATER) {
+        setTile(tx, ty, TILE_TYPE.SEAWALL);
+      }
+    }
+  }
+
   // Concrete seawall embankments lining the city canal
   for (let ty = 2; ty <= 34; ty += 1) {
     for (let tx = 14; tx <= 22; tx += 1) {
@@ -94,24 +117,31 @@ export function createWorld(atlas) {
   // 3. Central Urban City Plaza (Alun-Alun Kota Eldoria)
   fillRect(25, 25, 34, 34, TILE_TYPE.PLAZA);
 
-  // 4. Paved Asphalt City Boulevards + Sidewalks + Crosswalks
-  // North-South Main Avenue (sidewalks at tx=27,31; asphalt at tx=28..30)
+  // 4. Paved Asphalt City Boulevards + Sidewalks + Crosswalks (Extended East & South!)
+  // North-South Main Avenue (tx=28..30) extended south to ty=72
   fillRect(27, 3, 31, 24, TILE_TYPE.SIDEWALK);
   fillRect(28, 3, 30, 24, TILE_TYPE.ASPHALT_V);
   fillRect(28, 24, 30, 24, TILE_TYPE.CROSSWALK_H);
 
-  fillRect(27, 35, 31, 54, TILE_TYPE.SIDEWALK);
-  fillRect(28, 35, 30, 54, TILE_TYPE.ASPHALT_V);
+  fillRect(27, 35, 31, 72, TILE_TYPE.SIDEWALK);
+  fillRect(28, 35, 30, 72, TILE_TYPE.ASPHALT_V);
   fillRect(28, 35, 30, 35, TILE_TYPE.CROSSWALK_H);
 
-  // East-West Harbor Boulevard (sidewalks at ty=27,31; asphalt at ty=28..30)
-  fillRect(35, 27, 54, 31, TILE_TYPE.SIDEWALK);
-  fillRect(35, 28, 54, 30, TILE_TYPE.ASPHALT_H);
+  // East-West Harbor Boulevard (ty=28..30) extended east into Crystal Quarry (tx=65)
+  fillRect(35, 27, 65, 31, TILE_TYPE.SIDEWALK);
+  fillRect(35, 28, 65, 30, TILE_TYPE.ASPHALT_H);
   fillRect(35, 28, 35, 30, TILE_TYPE.CROSSWALK_V);
 
   fillRect(8, 27, 24, 31, TILE_TYPE.SIDEWALK);
   fillRect(8, 28, 24, 30, TILE_TYPE.ASPHALT_H);
   fillRect(24, 28, 24, 30, TILE_TYPE.CROSSWALK_V);
+
+  // Quarry-to-Ruins Connector Road (Southbound tx 63..65, ty 31..62) & South-to-Ruins Avenue (ty 61..63, tx 31..65)
+  fillRect(62, 31, 66, 63, TILE_TYPE.SIDEWALK);
+  fillRect(63, 31, 65, 62, TILE_TYPE.ASPHALT_V);
+  fillRect(31, 60, 65, 64, TILE_TYPE.SIDEWALK);
+  fillRect(31, 61, 65, 63, TILE_TYPE.ASPHALT_H);
+  fillRect(31, 61, 31, 63, TILE_TYPE.CROSSWALK_V);
 
   // Modern steel-concrete Harbor Bridge across the canal
   fillRect(15, 28, 21, 30, TILE_TYPE.BRIDGE);
@@ -126,8 +156,9 @@ export function createWorld(atlas) {
   fillRect(23, 44, 29, 46, TILE_TYPE.SIDEWALK); // Apartemen Pelabuhan forecourt
   fillRect(10, 31, 12, 36, TILE_TYPE.SIDEWALK); // West Harbor Promenade
   fillRect(32, 16, 40, 17, TILE_TYPE.SIDEWALK); // Pixel Zone Arcade forecourt & avenue connector
+  fillRect(25, 70, 35, 74, TILE_TYPE.PLAZA); // Southern Lighthouse Boardwalk Plaza
 
-  // 5. Three Harbor Wooden Fishing Piers jutting right over the water!
+  // 5. Four Harbor Wooden Fishing Piers jutting right over the water!
   // Pier 1 — Dermaga Kanal Tengah (closest to Alun-Alun, right south of bridge!)
   fillRect(20, 32, 24, 33, TILE_TYPE.SIDEWALK);
   fillRect(18, 32, 20, 33, TILE_TYPE.PIER);
@@ -163,6 +194,18 @@ export function createWorld(atlas) {
     y: 42.5 * TILE_SIZE,
     bobberX: 17.8 * TILE_SIZE,
     bobberY: 42.5 * TILE_SIZE,
+    dir: 'left',
+  });
+
+  // Pier 4 — Dermaga Laut Dalam (Expanded Southern Lighthouse Bay!)
+  fillRect(21, 71, 25, 72, TILE_TYPE.PIER);
+  fishingSpots.push({
+    id: 'pier_deepsea',
+    name: 'Dermaga Laut Dalam',
+    x: 21.8 * TILE_SIZE,
+    y: 71.5 * TILE_SIZE,
+    bobberX: 19.6 * TILE_SIZE,
+    bobberY: 71.5 * TILE_SIZE,
     dir: 'left',
   });
 
@@ -337,16 +380,152 @@ export function createWorld(atlas) {
     addProp('bollard', tx, ty, { ox: 14, oy: 24, w: 20, h: 18 });
   }
 
-  const fishingSignTiles = [[21, 31], [11, 35], [21, 41]];
+  const fishingSignTiles = [[21, 31], [11, 35], [21, 41], [24, 70]];
   for (const [tx, ty] of fishingSignTiles) {
     addProp('fishingSign', tx, ty, { ox: 14, oy: 24, w: 20, h: 18 });
   }
 
+  // 8b. Expanded Landmarks: 3 Dungeon Portals, Coastal Lighthouse, Ruin Pillars & Healing Shrines!
+  const addDungeonPortal = (spriteKey, tx, ty, dungeonRoom, label) => {
+    const x = tx * TILE_SIZE;
+    const y = ty * TILE_SIZE;
+    const w = 144;
+    const h = 144;
+    props.push({
+      kind: 'portal',
+      spriteKey,
+      x,
+      y,
+      w,
+      h,
+      footY: y + h - 8,
+      label,
+    });
+    colliders.push({
+      x: x + 14,
+      y: y + 24,
+      w: w - 28,
+      h: h - 42,
+      tag: 'portal',
+    });
+    doors.push({
+      x: x + w / 2,
+      y: y + h + 12,
+      radius: 72,
+      label: `Masuk Dungeon: ${label}`,
+      buildingLabel: label,
+      isDungeonPortal: true,
+      targetRoom: dungeonRoom,
+      targetDir: 'up',
+    });
+  };
+
+  // Dungeon 1 — Gua Kristal Goblin (East Quarry)
+  addDungeonPortal('dungeonPortal_crystal', 73, 21, 'dungeon_crystal', 'Gua Kristal (Lv.1+)');
+  // Dungeon 2 — Ruang Bawah Tanah Bara (Southeast Ancient Ruins)
+  addDungeonPortal('dungeonPortal_ember', 61, 68, 'dungeon_ember', 'Ruang Bara (Lv.2+)');
+  // Dungeon 3 — Kuil Badai Kuno (Far Southeast Ruin Temple)
+  addDungeonPortal('dungeonPortal_storm', 73, 68, 'dungeon_storm', 'Kuil Badai (Lv.3+)');
+
+  // Southern Harbor Lighthouse
+  {
+    const lx = 33 * TILE_SIZE;
+    const ly = 65 * TILE_SIZE;
+    props.push({
+      kind: 'building',
+      spriteKey: 'lighthouse',
+      x: lx,
+      y: ly,
+      w: 144,
+      h: 240,
+      footY: ly + 232,
+      label: 'Mercusuar Pelabuhan',
+    });
+    colliders.push({ x: lx + 18, y: ly + 130, w: 108, h: 98, tag: 'lighthouse' });
+  }
+
+  // Ancient Ruin Pillars & Dungeon Torches
+  const ruinPillarTiles = [
+    [57, 53], [79, 53], [57, 77], [79, 77],
+    [60, 67], [64, 67], [72, 67], [76, 67],
+    [72, 20], [76, 20],
+  ];
+  for (const [tx, ty] of ruinPillarTiles) {
+    addProp('ruinPillar', tx, ty, { ox: 10, oy: 36, w: 28, h: 28 });
+  }
+  const ruinTorchTiles = [[71, 24], [77, 24], [60, 71], [65, 71], [72, 71], [77, 71]];
+  for (const [tx, ty] of ruinTorchTiles) {
+    addProp('dungeonTorch', tx, ty, { ox: 10, oy: 24, w: 16, h: 16 });
+  }
+
+  // Two Outdoor Healing Shrines (Alun-Alun Northeast + Ancient Ruins Hub)
+  const shrineTiles = [
+    { tx: 34, ty: 25, label: 'Kristal Pemulihan Kota' },
+    { tx: 68, ty: 56, label: 'Altar Pemulihan Reruntuhan' },
+  ];
+  for (const sh of shrineTiles) {
+    addProp('healShrine', sh.tx, sh.ty, { ox: 10, oy: 30, w: 28, h: 24 });
+    interactables.push({
+      id: `shrine_${sh.tx}_${sh.ty}`,
+      x: (sh.tx + 0.5) * TILE_SIZE,
+      y: (sh.ty + 1.1) * TILE_SIZE,
+      radius: 74,
+      label: `Pulihkan HP (${sh.label})`,
+      action: 'heal_shrine',
+      color: '#34d399',
+    });
+  }
+
+  // 8c. Mineable Crystal & Mineral Ore Veins (For Starter Pickaxe [2]!)
+  const ORE_SPECS = {
+    ore_iron: { name: 'Bijih Besi', maxHp: 3, coins: 18, xp: 15, color: '#cbd5e1' },
+    ore_crystal: { name: 'Kristal Biru', maxHp: 4, coins: 34, xp: 26, color: '#38bdf8' },
+    ore_gold: { name: 'Bijih Emas', maxHp: 5, coins: 55, xp: 40, color: '#f5c84c' },
+    ore_aether: { name: 'Kristal Aether', maxHp: 6, coins: 85, xp: 62, color: '#c084fc' },
+  };
+  const orePlacements = [
+    // East Crystal Quarry (easily reachable by walking east down Harbor Boulevard!)
+    { tx: 58, ty: 24, type: 'ore_iron' },
+    { tx: 61, ty: 22, type: 'ore_iron' },
+    { tx: 64, ty: 18, type: 'ore_crystal' },
+    { tx: 68, ty: 20, type: 'ore_crystal' },
+    { tx: 60, ty: 34, type: 'ore_iron' },
+    { tx: 58, ty: 40, type: 'ore_crystal' },
+    { tx: 69, ty: 34, type: 'ore_gold' },
+    { tx: 73, ty: 36, type: 'ore_crystal' },
+    { tx: 76, ty: 42, type: 'ore_gold' },
+    { tx: 71, ty: 44, type: 'ore_aether' },
+    // Ruins Highlands & Southern Quarry Edge
+    { tx: 58, ty: 57, type: 'ore_gold' },
+    { tx: 75, ty: 56, type: 'ore_aether' },
+    { tx: 77, ty: 61, type: 'ore_aether' },
+    { tx: 46, ty: 58, type: 'ore_iron' },
+  ];
+  orePlacements.forEach((p, idx) => {
+    const spec = ORE_SPECS[p.type];
+    oreNodes.push({
+      id: `outdoor_ore_${idx}`,
+      type: p.type,
+      name: spec.name,
+      x: (p.tx + 0.5) * TILE_SIZE,
+      y: (p.ty + 0.5) * TILE_SIZE,
+      hp: spec.maxHp,
+      maxHp: spec.maxHp,
+      coins: spec.coins,
+      xp: spec.xp,
+      color: spec.color,
+      respawnAt: 0,
+      hitFlash: 0,
+    });
+  });
+
   // 9. Manicured Urban Park Trees & Perimeter Skyline Greenery
   const reservedRects = [
     { x0: 24, y0: 24, x1: 35, y1: 35 }, // Central Plaza
-    { x0: 26, y0: 2, x1: 32, y1: 56 }, // North-South Boulevard
-    { x0: 7, y0: 25, x1: 55, y1: 33 }, // East-West Boulevard & Promenade
+    { x0: 26, y0: 2, x1: 32, y1: 75 }, // North-South Boulevard
+    { x0: 7, y0: 25, x1: 68, y1: 33 }, // East-West Boulevard & Quarry Road
+    { x0: 60, y0: 30, x1: 68, y1: 66 }, // Quarry-Ruins Connector
+    { x0: 30, y0: 59, x1: 68, y1: 66 }, // South-to-Ruins Avenue
     { x0: 19, y0: 16, x1: 27, y1: 25 }, // Balai Kota
     { x0: 36, y0: 20, x1: 44, y1: 28 }, // Kafe Kopi Senja
     { x0: 35, y0: 33, x1: 44, y1: 40 }, // Mart 24
@@ -355,6 +534,8 @@ export function createWorld(atlas) {
     { x0: 17, y0: 31, x1: 25, y1: 35 }, // Central Pier
     { x0: 22, y0: 8, x1: 36, y1: 14 }, // Metro Gate
     { x0: 32, y0: 11, x1: 41, y1: 18 }, // Pixel Zone Arcade
+    { x0: 55, y0: 13, x1: 82, y1: 81 }, // Quarry & Ancient Ruins Zone
+    { x0: 20, y0: 64, x1: 39, y1: 76 }, // Lighthouse & Deep-Sea Pier
   ];
 
   const isReserved = (tx, ty) =>
@@ -362,7 +543,7 @@ export function createWorld(atlas) {
 
   const occupiedTreeTiles = new Set();
 
-  // Outer city park border treeline
+  // Outer world border treeline
   for (let ty = 0; ty < MAP_ROWS; ty += 1) {
     for (let tx = 0; tx < MAP_COLS; tx += 1) {
       const isEdge = tx <= 1 || ty <= 1 || tx >= MAP_COLS - 2 || ty >= MAP_ROWS - 2;
@@ -375,7 +556,7 @@ export function createWorld(atlas) {
     }
   }
 
-  // City parks & tree-lined boulevards
+  // City parks & expanded outer woodlands
   for (let ty = 3; ty < MAP_ROWS - 3; ty += 1) {
     for (let tx = 3; tx < MAP_COLS - 3; tx += 1) {
       if (getTile(tx, ty) !== TILE_TYPE.GRASS) continue;
@@ -388,14 +569,14 @@ export function createWorld(atlas) {
 
       const h = hash2D(tx, ty) % 100;
       if (!hasNeighbor && h < 14) {
-        addProp(ty < 24 ? 'pineTree' : 'oakTree', tx, ty, { ox: 10, oy: 26, w: 28, h: 18 });
+        addProp(ty < 24 || tx > 50 ? 'pineTree' : 'oakTree', tx, ty, { ox: 10, oy: 26, w: 28, h: 18 });
         occupiedTreeTiles.add(`${tx},${ty}`);
       }
     }
   }
 
-  // 10. Pre-bake static terrain into 3x3 chunk canvases (960x960 each)
-  const CHUNK_TILES = 20;
+  // 10. Pre-bake static terrain into 4x4 chunk canvases (21x21 tiles = 1008x1008 each)
+  const CHUNK_TILES = 21;
   const CHUNK_PX = CHUNK_TILES * TILE_SIZE;
   const CHUNKS_PER_AXIS = MAP_COLS / CHUNK_TILES;
   const terrainChunks = [];
@@ -427,6 +608,8 @@ export function createWorld(atlas) {
           else if (type === TILE_TYPE.WATER) tileImg = atlas.tiles.water[0];
           else if (type === TILE_TYPE.SEAWALL) tileImg = atlas.tiles.seawall;
           else if (type === TILE_TYPE.PIER) tileImg = atlas.tiles.pier;
+          else if (type === TILE_TYPE.QUARRY) tileImg = atlas.tiles.quarryDirt;
+          else if (type === TILE_TYPE.RUIN) tileImg = atlas.tiles.ruinStone;
           else tileImg = atlas.tiles.bridge;
 
           ctx.drawImage(tileImg, lx * TILE_SIZE, ly * TILE_SIZE);
@@ -437,10 +620,10 @@ export function createWorld(atlas) {
     }
   }
 
-  // 11. Pre-bake outdoor urban Minimap base (180x180)
+  // 11. Pre-bake outdoor expanded Minimap base (168x168)
   const minimapBase = document.createElement('canvas');
-  minimapBase.width = MAP_COLS * 3;
-  minimapBase.height = MAP_ROWS * 3;
+  minimapBase.width = MAP_COLS * 2;
+  minimapBase.height = MAP_ROWS * 2;
   const mctx = minimapBase.getContext('2d');
   mctx.imageSmoothingEnabled = false;
 
@@ -457,12 +640,14 @@ export function createWorld(atlas) {
     [TILE_TYPE.SEAWALL]: '#6f7987',
     [TILE_TYPE.PIER]: '#a87042',
     [TILE_TYPE.BRIDGE]: '#6c7a8f',
+    [TILE_TYPE.QUARRY]: '#7a6f62',
+    [TILE_TYPE.RUIN]: '#58626e',
   };
 
   for (let ty = 0; ty < MAP_ROWS; ty += 1) {
     for (let tx = 0; tx < MAP_COLS; tx += 1) {
       mctx.fillStyle = miniColors[getTile(tx, ty)] || '#457d42';
-      mctx.fillRect(tx * 3, ty * 3, 3, 3);
+      mctx.fillRect(tx * 2, ty * 2, 2, 2);
     }
   }
 
@@ -475,15 +660,34 @@ export function createWorld(atlas) {
         Math.max(4, Math.round((p.w / WORLD_WIDTH) * minimapBase.width)),
         Math.max(4, Math.round((p.h / WORLD_HEIGHT) * minimapBase.height))
       );
+    } else if (p.kind === 'portal') {
+      mctx.fillStyle = '#c084fc';
+      mctx.fillRect(
+        Math.round((p.x / WORLD_WIDTH) * minimapBase.width),
+        Math.round((p.y / WORLD_HEIGHT) * minimapBase.height),
+        7,
+        7
+      );
     } else if (p.kind === 'fountain') {
       mctx.fillStyle = '#73d6ff';
       mctx.fillRect(
         Math.round((p.x / WORLD_WIDTH) * minimapBase.width),
         Math.round((p.y / WORLD_HEIGHT) * minimapBase.height),
-        9,
-        9
+        7,
+        7
       );
     }
+  }
+
+  // Highlight ore quarry veins on minimap
+  for (const ore of oreNodes) {
+    mctx.fillStyle = ore.color || '#f5c84c';
+    mctx.fillRect(
+      Math.round((ore.x / WORLD_WIDTH) * minimapBase.width) - 1,
+      Math.round((ore.y / WORLD_HEIGHT) * minimapBase.height) - 1,
+      3,
+      3
+    );
   }
 
   // Highlight fishing piers with cyan dots on minimap
@@ -515,12 +719,7 @@ export function createWorld(atlas) {
     return false;
   }
 
-  /**
-   * Detects whether the player is near a fishing pier or waterfront water edge.
-   * Returns { spotName, dir, bobberX, bobberY } if fishable, otherwise null.
-   */
   function findFishableWater(x, y) {
-    // 1. Check dedicated fishing piers first
     for (const spot of fishingSpots) {
       if (Math.hypot(x - spot.x, y - spot.y) <= 92) {
         return {
@@ -532,7 +731,6 @@ export function createWorld(atlas) {
       }
     }
 
-    // 2. Allow fishing from any pier or seawall edge adjacent to harbor water
     const tx = Math.floor(x / TILE_SIZE);
     const ty = Math.floor(y / TILE_SIZE);
     const currentTile = getTile(tx, ty);
@@ -567,34 +765,33 @@ export function createWorld(atlas) {
   function getZoneName(x, y) {
     const tx = x / TILE_SIZE;
     const ty = y / TILE_SIZE;
+    if (tx >= 55 && ty >= 50) return 'Lembah Reruntuhan & Dungeon';
+    if (tx >= 55 && ty >= 12 && ty < 50) return 'Distrik Tambang Kristal';
+    if (ty >= 63 && tx <= 40) return 'Tanjung Mercusuar & Laut Dalam';
     if (tx >= 24 && tx <= 35 && ty >= 24 && ty <= 35) return 'Alun-Alun Kota Eldoria';
     if (tx >= 22 && tx <= 37 && ty <= 15) return 'Gerbang Metro Utara';
-    if (tx >= 35 && ty >= 20 && ty <= 32) return 'Distrik Kafe Timur';
-    if (tx >= 35 && ty >= 33 && ty <= 42) return 'Kawasan Mart 24';
+    if (tx >= 35 && tx < 55 && ty >= 20 && ty <= 32) return 'Distrik Kafe Timur';
+    if (tx >= 35 && tx < 55 && ty >= 33 && ty <= 42) return 'Kawasan Mart 24';
     if (tx <= 15 && ty >= 24 && ty <= 39) return 'Dermaga Pelabuhan Barat';
     if (tx >= 15 && tx <= 29 && ty >= 31 && ty <= 50) return 'Teluk & Dermaga Selatan';
     if (ty <= 22) return 'Taman Kota Utara';
     return 'Jalan Raya Kota Eldoria';
   }
 
-  // 12. Animated Urban City Traffic (polite vehicles cruising asphalt avenues)
+  // 12. Animated Urban City Traffic (extended onto Quarry & South boulevards!)
   const cars = [
-    // East Boulevard cruising eastbound & westbound outside plaza
-    { id: 'c1', type: 'taxi', axis: 'h', dir: 'right', x: 1840, y: 1418, min: 1720, max: 2560, speed: 108 },
-    { id: 'c2', type: 'sedanRed', axis: 'h', dir: 'left', x: 2360, y: 1372, min: 1720, max: 2560, speed: 96 },
-    // West Harbor Boulevard across bridge
+    { id: 'c1', type: 'taxi', axis: 'h', dir: 'right', x: 1840, y: 1418, min: 1720, max: 3040, speed: 108 },
+    { id: 'c2', type: 'sedanRed', axis: 'h', dir: 'left', x: 2560, y: 1372, min: 1720, max: 3040, speed: 96 },
     { id: 'c3', type: 'vanCyan', axis: 'h', dir: 'right', x: 520, y: 1418, min: 420, max: 1120, speed: 88 },
     { id: 'c4', type: 'coupeWhite', axis: 'h', dir: 'left', x: 1020, y: 1372, min: 420, max: 1120, speed: 94 },
-    // South Avenue cruising north & south below plaza
-    { id: 'c5', type: 'taxi', axis: 'v', dir: 'down', x: 1372, y: 1800, min: 1720, max: 2540, speed: 102 },
-    { id: 'c6', type: 'coupeWhite', axis: 'v', dir: 'up', x: 1456, y: 2420, min: 1720, max: 2540, speed: 92 },
-    // North Avenue cruising between Metro Gate and Plaza
+    { id: 'c5', type: 'taxi', axis: 'v', dir: 'down', x: 1372, y: 1800, min: 1720, max: 3320, speed: 102 },
+    { id: 'c6', type: 'coupeWhite', axis: 'v', dir: 'up', x: 1456, y: 2920, min: 1720, max: 3320, speed: 92 },
     { id: 'c7', type: 'sedanRed', axis: 'v', dir: 'down', x: 1372, y: 240, min: 180, max: 1120, speed: 90 },
+    { id: 'c8', type: 'vanCyan', axis: 'h', dir: 'right', x: 1800, y: 3002, min: 1580, max: 3020, speed: 94 },
   ];
 
   function updateTraffic(dt, actorsInOutdoor = []) {
     for (const car of cars) {
-      // Check if any player or NPC is in front of the car and brake politely!
       let blocked = false;
       for (let i = 0; i < actorsInOutdoor.length; i += 1) {
         const a = actorsInOutdoor[i];
@@ -637,7 +834,9 @@ export function createWorld(atlas) {
     props,
     colliders,
     doors,
+    interactables,
     fishingSpots,
+    oreNodes,
     cars,
     waterTileList,
     terrainChunks,

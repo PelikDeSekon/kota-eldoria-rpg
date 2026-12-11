@@ -436,7 +436,7 @@ app.post('/api/admin/summon', requireAdmin, (req, res) => {
     return;
   }
   const destRoom = sanitizeRoom(room);
-  const maxDim = destRoom === 'outdoor' ? 2880 : 960;
+  const maxDim = destRoom === 'outdoor' ? 4032 : 1400;
   const destX = clampCoord(x, maxDim, 1416);
   const destY = clampCoord(y, maxDim, 1584);
 
@@ -648,7 +648,7 @@ app.post('/api/mp/join', async (req, res) => {
 
 app.post('/api/mp/move', async (req, res) => {
   pruneAndNotifyStaleHttpPlayers();
-  const { id, nickname, color, x, y, dir, moving, room, fishing, emote, token } = req.body ?? {};
+  const { id, nickname, color, x, y, dir, moving, room, fishing, emote, equippedItem, element, token } = req.body ?? {};
   if (!id) {
     res.status(400).json({ ok: false, error: 'ID pemain kosong.' });
     return;
@@ -669,6 +669,8 @@ app.post('/api/mp/move', async (req, res) => {
       room,
       fishing,
       emote,
+      equippedItem,
+      element,
     });
     if (!existing) {
       res.json({ ok: false, kicked: true });
@@ -676,7 +678,7 @@ app.post('/api/mp/move', async (req, res) => {
     }
   }
 
-  const updated = updatePlayerMovement(id, { x, y, dir, moving, room, fishing, emote });
+  const updated = updatePlayerMovement(id, { x, y, dir, moving, room, fishing, emote, equippedItem, element });
   if (!updated) {
     res.json({ ok: false });
     return;
@@ -691,6 +693,8 @@ app.post('/api/mp/move', async (req, res) => {
     moving: updated.moving,
     fishing: updated.fishing,
     emote: updated.emote,
+    equippedItem: updated.equippedItem,
+    element: updated.element,
     t: Date.now(),
   });
 
@@ -852,6 +856,8 @@ io.on('connection', (socket) => {
       moving: updated.moving,
       fishing: updated.fishing,
       emote: updated.emote,
+      equippedItem: updated.equippedItem,
+      element: updated.element,
       t: Date.now(),
     });
   });

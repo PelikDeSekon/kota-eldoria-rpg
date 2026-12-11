@@ -55,6 +55,17 @@ export class WorldRenderer {
     // Floating world popups (e.g., "+40 Koin", "LEVEL UP!", "+25% Speed!")
     this.floatingTexts = [];
 
+    // Combat, Mining, Dash (3 tall air rings: 74, 56, 40px), and Level-Up (84px pixel beam) VFX
+    this.levelUpBeams = [];
+    this.dashRings = [];
+    this.vfxParticles = [];
+    this.slashArcs = [];
+    this.lightningBolts = [];
+    this.burstRings = [];
+    this.shakeTime = 0;
+    this.shakeDuration = 0.01;
+    this.shakeIntensity = 0;
+
     this.resize();
   }
 
@@ -67,6 +78,148 @@ export class WorldRenderer {
       age: 0,
       duration: 1.7,
     });
+  }
+
+  addScreenShake(intensity = 4, duration = 0.14) {
+    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+    this.shakeDuration = Math.max(this.shakeDuration, duration);
+    this.shakeTime = Math.max(this.shakeTime, duration);
+  }
+
+  /**
+   * Level-Up VFX: Drop an 84px pixel light beam on the hero; flash white, then narrow out.
+   */
+  triggerLevelUpBeam(x, y) {
+    this.levelUpBeams.push({
+      x,
+      y,
+      baseWidth: 84, // Exact 84px pixel beam!
+      age: 0,
+      duration: 0.96,
+      followLocal: true,
+    });
+    // Rising radiant pixel sparkles along the 84px column
+    for (let i = 0; i < 24; i += 1) {
+      this.vfxParticles.push({
+        x: x + (Math.random() - 0.5) * 80,
+        y: y + 8 - Math.random() * 140,
+        vx: (Math.random() - 0.5) * 28,
+        vy: -70 - Math.random() * 110,
+        size: Math.random() < 0.5 ? 3 : 6,
+        color: i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#fef08a' : '#7dd3fc',
+        age: 0,
+        duration: 0.55 + Math.random() * 0.4,
+      });
+    }
+    this.addScreenShake(5, 0.2);
+  }
+
+  /**
+   * Shift Dash VFX: Pop 3 tall air rings along the path: 74, 56 and 40px in radius.
+   */
+  triggerDashRings(startX, startY, endX, endY) {
+    const specs = [
+      { t: 0.14, radius: 74, delay: 0.0 },
+      { t: 0.5, radius: 56, delay: 0.045 },
+      { t: 0.86, radius: 40, delay: 0.09 },
+    ];
+    const dx = endX - startX;
+    const dy = endY - startY;
+    for (const s of specs) {
+      this.dashRings.push({
+        x: startX + dx * s.t,
+        y: startY + dy * s.t - 14,
+        radius: s.radius, // Tall air ring radius: 74px, 56px, 40px!
+        delay: s.delay,
+        age: -s.delay,
+        duration: 0.4,
+      });
+    }
+    // Crisp wind trail pixel flecks
+    for (let i = 0; i < 14; i += 1) {
+      const f = Math.random();
+      this.vfxParticles.push({
+        x: startX + dx * f + (Math.random() - 0.5) * 22,
+        y: startY + dy * f - 14 + (Math.random() - 0.5) * 38,
+        vx: -dx * 0.45 + (Math.random() - 0.5) * 35,
+        vy: -dy * 0.45 + (Math.random() - 0.5) * 35,
+        size: 3,
+        color: i % 2 === 0 ? '#ffffff' : '#bae6fd',
+        age: 0,
+        duration: 0.28 + Math.random() * 0.16,
+      });
+    }
+  }
+
+  spawnSlashArc(x, y, dir, color, glow, radius = 50) {
+    const angleMap = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
+    this.slashArcs.push({
+      x,
+      y,
+      angle: angleMap[dir] ?? 0,
+      color,
+      glow: glow || '#ffffff',
+      radius,
+      age: 0,
+      duration: 0.22,
+    });
+  }
+
+  spawnElementalHit(x, y, element, color, glow = '#ffffff') {
+    const count = element === 'mine' ? 10 : 16;
+    for (let i = 0; i < count; i += 1) {
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+      const spd = 65 + Math.random() * 145;
+      const vyBias = element === 'fire' ? -55 : element === 'mine' ? -30 : 0;
+      this.vfxParticles.push({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd + vyBias,
+        size: i % 3 === 0 ? 6 : 3,
+        color: i % 3 === 0 ? glow : color,
+        age: 0,
+        duration: 0.26 + Math.random() * 0.24,
+      });
+    }
+    if (element === 'ice' || element === 'wind') {
+      this.burstRings.push({
+        x,
+        y,
+        maxRadius: element === 'wind' ? 46 : 36,
+        color,
+        glow,
+        age: 0,
+        duration: 0.25,
+      });
+    }
+  }
+
+  spawnLightningBolt(x1, y1, x2, y2) {
+    const segments = 6;
+    const pts = [{ x: x1, y: y1 }];
+    for (let i = 1; i < segments; i += 1) {
+      const t = i / segments;
+      pts.push({
+        x: x1 + (x2 - x1) * t + (Math.random() - 0.5) * 28,
+        y: y1 + (y2 - y1) * t + (Math.random() - 0.5) * 28,
+      });
+    }
+    pts.push({ x: x2, y: y2 });
+    this.lightningBolts.push({ points: pts, age: 0, duration: 0.24 });
+  }
+
+  spawnElementalBurst(x, y, element, color, glow, maxRadius = 155) {
+    this.burstRings.push({
+      x,
+      y,
+      maxRadius,
+      color,
+      glow: glow || '#ffffff',
+      age: 0,
+      duration: 0.38,
+    });
+    this.spawnElementalHit(x, y, element, color, glow);
   }
 
   resize() {
@@ -83,8 +236,14 @@ export class WorldRenderer {
 
   snapCameraTo(space, target) {
     if (space.id !== 'outdoor') {
-      this.camera.x = (space.width - this.viewW) / 2;
-      this.camera.y = (space.height - this.viewH) / 2;
+      this.camera.x =
+        this.viewW >= space.width
+          ? (space.width - this.viewW) / 2
+          : Math.max(0, Math.min(space.width - this.viewW, (target?.x || space.width / 2) - this.viewW / 2));
+      this.camera.y =
+        this.viewH >= space.height
+          ? (space.height - this.viewH) / 2
+          : Math.max(0, Math.min(space.height - this.viewH, (target?.y || space.height / 2) - this.viewH / 2));
       return;
     }
     const maxX = Math.max(0, space.width - this.viewW);
@@ -151,13 +310,56 @@ export class WorldRenderer {
       }
     }
 
+    if (this.shakeTime > 0) {
+      this.shakeTime = Math.max(0, this.shakeTime - dt);
+      if (this.shakeTime === 0) this.shakeIntensity = 0;
+    }
+
     for (let i = this.floatingTexts.length - 1; i >= 0; i -= 1) {
       const ft = this.floatingTexts[i];
       ft.age += dt;
       ft.y -= 32 * dt;
-      if (ft.age >= ft.duration) {
-        this.floatingTexts.splice(i, 1);
-      }
+      if (ft.age >= ft.duration) this.floatingTexts.splice(i, 1);
+    }
+
+    for (let i = this.levelUpBeams.length - 1; i >= 0; i -= 1) {
+      const b = this.levelUpBeams[i];
+      b.age += dt;
+      if (b.age >= b.duration) this.levelUpBeams.splice(i, 1);
+    }
+
+    for (let i = this.dashRings.length - 1; i >= 0; i -= 1) {
+      const r = this.dashRings[i];
+      r.age += dt;
+      if (r.age >= r.duration) this.dashRings.splice(i, 1);
+    }
+
+    for (let i = this.vfxParticles.length - 1; i >= 0; i -= 1) {
+      const p = this.vfxParticles[i];
+      p.age += dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= Math.exp(-3.5 * dt);
+      p.vy *= Math.exp(-2.8 * dt);
+      if (p.age >= p.duration) this.vfxParticles.splice(i, 1);
+    }
+
+    for (let i = this.slashArcs.length - 1; i >= 0; i -= 1) {
+      const s = this.slashArcs[i];
+      s.age += dt;
+      if (s.age >= s.duration) this.slashArcs.splice(i, 1);
+    }
+
+    for (let i = this.lightningBolts.length - 1; i >= 0; i -= 1) {
+      const l = this.lightningBolts[i];
+      l.age += dt;
+      if (l.age >= l.duration) this.lightningBolts.splice(i, 1);
+    }
+
+    for (let i = this.burstRings.length - 1; i >= 0; i -= 1) {
+      const b = this.burstRings[i];
+      b.age += dt;
+      if (b.age >= b.duration) this.burstRings.splice(i, 1);
     }
   }
 
@@ -186,8 +388,12 @@ export class WorldRenderer {
     const sunsetStrength = isOutdoor ? envState?.sunsetStrength || 0 : 0;
     const isRaining = isOutdoor && Boolean(envState?.isRaining);
 
-    const camX = Math.round(this.camera.x);
-    const camY = Math.round(this.camera.y);
+    const shakeRatio = this.shakeTime > 0 ? this.shakeTime / Math.max(0.01, this.shakeDuration) : 0;
+    const shakeX = shakeRatio > 0 ? Math.round((Math.random() - 0.5) * 2 * this.shakeIntensity * shakeRatio) : 0;
+    const shakeY = shakeRatio > 0 ? Math.round((Math.random() - 0.5) * 2 * this.shakeIntensity * shakeRatio) : 0;
+
+    const camX = Math.round(this.camera.x) + shakeX;
+    const camY = Math.round(this.camera.y) + shakeY;
 
     ctx.fillStyle = isOutdoor ? '#162421' : activeSpace.bgColor || '#131924';
     ctx.fillRect(0, 0, this.viewW, this.viewH);
@@ -238,30 +444,34 @@ export class WorldRenderer {
       ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
       ctx.fillRect(10, 14, activeSpace.width, activeSpace.height);
       ctx.drawImage(activeSpace.floorCanvas, 0, 0);
-      ctx.strokeStyle = '#6c7c94';
+      ctx.strokeStyle = activeSpace.isDungeon ? '#7c5cbf' : '#6c7c94';
       ctx.lineWidth = 2;
       ctx.strokeRect(-1, -1, activeSpace.width + 2, activeSpace.height + 2);
     }
 
-    // 2. Highlight active doorways & indoor interactables
+    // 2. Highlight active doorways & interactive stations
     for (const door of activeSpace.doors || []) {
       const pulse = 0.25 + Math.sin(elapsed * 4.2) * 0.14;
-      ctx.fillStyle = `rgba(245, 200, 76, ${pulse.toFixed(2)})`;
+      ctx.fillStyle = door.isDungeonPortal
+        ? `rgba(192, 132, 252, ${(pulse + 0.12).toFixed(2)})`
+        : `rgba(245, 200, 76, ${pulse.toFixed(2)})`;
       ctx.fillRect(Math.round(door.x - 22), Math.round(door.y - 12), 44, 10);
     }
-    if (!isOutdoor && activeSpace.interactables) {
+    if (activeSpace.interactables) {
       for (const obj of activeSpace.interactables) {
-        const pulse = 0.22 + Math.sin(elapsed * 4.8) * 0.14;
-        ctx.strokeStyle = `rgba(94, 234, 212, ${pulse.toFixed(2)})`;
+        const pulse = 0.24 + Math.sin(elapsed * 4.8) * 0.14;
+        ctx.strokeStyle = obj.color || `rgba(94, 234, 212, ${pulse.toFixed(2)})`;
+        ctx.globalAlpha = 0.65;
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.ellipse(obj.x, obj.y, 18, 9, 0, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.globalAlpha = 1;
       }
     }
 
-    // 3. Y-Sorted Renderables (buildings, props, cars, NPCs, players)
-    const pad = 180;
+    // 3. Y-Sorted Renderables (buildings, portals, ores, props, cars, monsters, NPCs, players)
+    const pad = 220;
     const renderQueue = [];
     const fountainFrame = Math.floor(elapsed * 5.2) % this.atlas.props.fountain.length;
     const glowLights = [];
@@ -276,12 +486,19 @@ export class WorldRenderer {
         continue;
       }
       renderQueue.push({ type: 'prop', footY: prop.footY, prop });
-      if (prop.spriteKey === 'streetLamp') {
+      if (prop.spriteKey === 'streetLamp' || prop.spriteKey === 'dungeonTorch') {
         glowLights.push({
           x: prop.x + prop.w / 2,
           y: prop.y + 12,
           r: 62 + nightStrength * 52,
-          color: `rgba(255, 214, 112, ${(0.18 + nightStrength * 0.36).toFixed(2)})`,
+          color: `rgba(255, 214, 112, ${(0.2 + nightStrength * 0.36).toFixed(2)})`,
+        });
+      } else if (prop.kind === 'portal') {
+        glowLights.push({
+          x: prop.x + prop.w / 2,
+          y: prop.y + prop.h / 2 + 6,
+          r: 92,
+          color: 'rgba(168, 85, 247, 0.34)',
         });
       } else if (prop.kind === 'building' && nightStrength > 0.1) {
         glowLights.push({
@@ -297,6 +514,40 @@ export class WorldRenderer {
           r: 96,
           color: `rgba(94, 224, 255, ${(nightStrength * 0.32).toFixed(2)})`,
         });
+      }
+    }
+
+    // Queue Mineable Ore Veins
+    if (activeSpace.oreNodes) {
+      for (const ore of activeSpace.oreNodes) {
+        if (ore.hp <= 0) continue;
+        if (
+          ore.x < camX - pad ||
+          ore.x > camX + this.viewW + pad ||
+          ore.y < camY - pad ||
+          ore.y > camY + this.viewH + pad
+        ) {
+          continue;
+        }
+        renderQueue.push({ type: 'ore', footY: ore.y + 14, ore });
+      }
+    }
+
+    // Queue Dungeon Treasure Chest & Monsters
+    if (activeSpace.isDungeon && activeSpace.dungeonState) {
+      const ds = activeSpace.dungeonState;
+      if (ds.bossDefeated && ds.chestPos) {
+        renderQueue.push({
+          type: 'chest',
+          footY: ds.chestPos.y + 14,
+          x: ds.chestPos.x,
+          y: ds.chestPos.y,
+          opened: ds.chestOpened,
+        });
+      }
+      for (const enemy of ds.enemies) {
+        if (!enemy.alive) continue;
+        renderQueue.push({ type: 'enemy', footY: enemy.y + 10, enemy });
       }
     }
 
@@ -336,19 +587,39 @@ export class WorldRenderer {
 
     renderQueue.sort((a, b) => a.footY - b.footY);
 
+    // Draw Dash 3 Tall Air Rings (74, 56, 40px) behind/around hero trail
+    this.drawDashRings(ctx);
+
     for (const item of renderQueue) {
       if (item.type === 'prop') {
         const p = item.prop;
         if (p.kind === 'building') {
-          ctx.drawImage(this.atlas.buildings[p.spriteKey], p.x, p.y);
+          const img = this.atlas.buildings[p.spriteKey] || this.atlas.props[p.spriteKey];
+          if (img) ctx.drawImage(img, p.x, p.y);
         } else if (p.kind === 'fountain') {
           ctx.drawImage(this.atlas.props.fountain[fountainFrame], p.x, p.y);
         } else {
-          if (p.spriteKey === 'holoMap' || p.spriteKey === 'arcadeCabinet' || p.spriteKey === 'arcadeCabinetAlt') {
-            this.drawWarmGlow(ctx, p.x + p.w / 2, p.y + p.h / 2, 60, 'rgba(94, 234, 212, 0.2)');
+          if (
+            p.spriteKey === 'holoMap' ||
+            p.spriteKey === 'arcadeCabinet' ||
+            p.spriteKey === 'arcadeCabinetAlt' ||
+            p.spriteKey === 'healShrine'
+          ) {
+            this.drawWarmGlow(ctx, p.x + p.w / 2, p.y + p.h / 2, 56, 'rgba(94, 234, 212, 0.22)');
           }
-          ctx.drawImage(this.atlas.props[p.spriteKey], p.x, p.y);
+          const img = this.atlas.props[p.spriteKey];
+          if (img) ctx.drawImage(img, p.x, p.y);
         }
+      } else if (item.type === 'ore') {
+        this.drawOreNode(ctx, item.ore, elapsed);
+      } else if (item.type === 'chest') {
+        const img = item.opened ? this.atlas.props.chest_open : this.atlas.props.chest_closed;
+        if (img) {
+          this.drawWarmGlow(ctx, item.x, item.y, 64, 'rgba(250, 204, 21, 0.35)');
+          ctx.drawImage(img, Math.round(item.x - 24), Math.round(item.y - 24));
+        }
+      } else if (item.type === 'enemy') {
+        this.drawMonster(ctx, item.enemy, elapsed);
       } else if (item.type === 'car') {
         const sprite = this.atlas.cars[item.car.type]?.[item.car.dir];
         if (sprite) {
@@ -366,7 +637,7 @@ export class WorldRenderer {
       }
     }
 
-    // 4. Active Fishing Rods, Lines & Bobbers
+    // 4. Active Fishing Rods, Lines & Bobbers + Building & Portal Signs
     if (isOutdoor) {
       for (const rp of remotePlayers) {
         if (rp.fishing) this.drawFishingLineAndBobber(ctx, rp, rp.fishing, elapsed);
@@ -377,14 +648,15 @@ export class WorldRenderer {
 
       for (const door of activeSpace.doors) {
         if (
-          door.x < camX - 160 ||
-          door.x > camX + this.viewW + 160 ||
-          door.y < camY - 160 ||
-          door.y > camY + this.viewH + 160
+          door.x < camX - 180 ||
+          door.x > camX + this.viewW + 180 ||
+          door.y < camY - 180 ||
+          door.y > camY + this.viewH + 180
         ) {
           continue;
         }
-        this.drawBuildingSign(ctx, door.x, door.y - 208, door.buildingLabel);
+        const signOffset = door.isDungeonPortal ? 168 : 208;
+        this.drawBuildingSign(ctx, door.x, door.y - signOffset, door.buildingLabel);
       }
 
       for (const p of this.particles) {
@@ -396,6 +668,12 @@ export class WorldRenderer {
         ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
       }
     }
+
+    // 4b. Elemental Combat Hit VFX (Slash Arcs, Shockwaves, Chain Lightning, Sparks)
+    this.drawBurstRings(ctx);
+    this.drawSlashArcs(ctx);
+    this.drawLightningBolts(ctx);
+    this.drawVfxParticles(ctx);
 
     // 5. Dynamic Day/Sunset/Night Lighting Layer + Glowing Lamps/Headlights
     if (isOutdoor && (nightStrength > 0.01 || sunsetStrength > 0.01)) {
@@ -409,8 +687,8 @@ export class WorldRenderer {
       }
     }
 
-    // Warm streetlamp / headlight glow halos rendered ON TOP of twilight tint
-    if (isOutdoor) {
+    // Warm streetlamp / portal / torch glow halos rendered ON TOP of twilight tint
+    if (glowLights.length > 0) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       for (const g of glowLights) {
@@ -418,6 +696,9 @@ export class WorldRenderer {
       }
       ctx.restore();
     }
+
+    // 5b. Level-Up 84px Pixel Light Beam (Drops on hero, flashes bright white, then narrows out!)
+    this.drawLevelUpBeams(ctx, camY, localPlayer);
 
     // 6. Floating Nameplates (always crisp above lighting!)
     for (const npc of npcs) {
@@ -686,7 +967,18 @@ export class WorldRenderer {
 
     const drawX = Math.round(entity.x - img.width / 2);
     const drawY = Math.round(entity.y - img.height + 12 + idleBob);
+
+    // Draw equipped hand item behind character when facing up, or in front otherwise
+    const shouldDrawHand = !isNpc && !entity.fishing && this.atlas.handItems;
+    if (shouldDrawHand && dir === 'up') {
+      this.drawHandItem(ctx, entity, dir, elapsed);
+    }
+
     ctx.drawImage(img, drawX, drawY);
+
+    if (shouldDrawHand && dir !== 'up') {
+      this.drawHandItem(ctx, entity, dir, elapsed);
+    }
   }
 
   drawNameplate(ctx, x, y, name, subtitle, accentColor, isNpc, isLocal = false, isAdmin = false) {
@@ -839,6 +1131,341 @@ export class WorldRenderer {
     ctx.restore();
   }
 
+  drawHandItem(ctx, entity, dir, elapsed) {
+    const itemType = entity.equippedItem || 'pickaxe';
+    const element = entity.element || 'fire';
+    const spriteKey = itemType === 'blade' ? `blade_${element}` : itemType;
+    const sprite = this.atlas.handItems?.[spriteKey];
+    if (!sprite) return;
+
+    const bob = entity.moving ? Math.sin(entity.animTime * 10) * 1.5 : Math.sin(elapsed * 3) * 0.8;
+    const swing = entity.swingProgress || 0;
+    const swingAngle = swing > 0 ? Math.sin(swing * Math.PI) * 1.45 : 0;
+
+    let ox = 14;
+    let oy = -15 + bob;
+    let flipX = 1;
+    let baseAngle = 0.08;
+
+    if (dir === 'left') {
+      ox = -15;
+      oy = -15 + bob;
+      flipX = -1;
+      baseAngle = -0.08;
+    } else if (dir === 'right') {
+      ox = 15;
+      oy = -15 + bob;
+      flipX = 1;
+      baseAngle = 0.08;
+    } else if (dir === 'up') {
+      ox = 12;
+      oy = -22 + bob;
+      baseAngle = -0.22;
+    } else {
+      ox = 14;
+      oy = -14 + bob;
+      baseAngle = 0.14;
+    }
+
+    ctx.save();
+    ctx.translate(Math.round(entity.x + ox), Math.round(entity.y + oy));
+    ctx.scale(flipX, 1);
+    ctx.rotate(baseAngle + swingAngle);
+    ctx.drawImage(sprite, -8, -sprite.height + 10);
+    ctx.restore();
+  }
+
+  drawOreNode(ctx, ore, elapsed) {
+    const sprite = this.atlas.ores?.[ore.type];
+    if (!sprite) return;
+    const shake = ore.hitFlash > 0 ? Math.round((Math.random() - 0.5) * 4) : 0;
+    const dx = Math.round(ore.x - 24 + shake);
+    const dy = Math.round(ore.y - 24);
+
+    // Subtle crystal gleam pulse
+    const pulse = 0.12 + Math.sin(elapsed * 3.5 + ore.x * 0.04) * 0.07;
+    this.drawWarmGlow(ctx, ore.x, ore.y - 4, 34, `rgba(125, 211, 252, ${pulse.toFixed(2)})`);
+    ctx.drawImage(sprite, dx, dy);
+
+    if (ore.hitFlash > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.fillRect(dx + 8, dy + 8, 32, 30);
+      ctx.restore();
+    }
+
+    // Show cracking HP bar once struck
+    if (ore.hp < ore.maxHp) {
+      const bw = 36;
+      const bx = Math.round(ore.x - bw / 2);
+      const by = Math.round(ore.y - 30);
+      ctx.fillStyle = '#141820';
+      ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+      ctx.fillStyle = ore.color || '#f5c84c';
+      ctx.fillRect(bx, by, Math.round((ore.hp / ore.maxHp) * bw), 5);
+    }
+  }
+
+  drawMonster(ctx, enemy, elapsed) {
+    const sprite = this.atlas.monsters?.[enemy.spriteId];
+    if (!sprite) return;
+    const bob = Math.sin(elapsed * (enemy.isBoss ? 3.5 : 5.2) + enemy.x * 0.04) * 2.5;
+    const dx = Math.round(enemy.x - sprite.width / 2);
+    const dy = Math.round(enemy.y - sprite.height + 14 + bob);
+
+    if (enemy.isBoss) {
+      this.drawWarmGlow(ctx, enemy.x, enemy.y - 14, 66, 'rgba(249, 115, 22, 0.25)');
+    }
+
+    ctx.drawImage(sprite, dx, dy);
+
+    // Hit white flash!
+    if (enemy.hitFlash > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+      ctx.fillRect(dx + 6, dy + 6, sprite.width - 12, sprite.height - 14);
+      ctx.restore();
+    }
+
+    // Freeze icy tint overlay
+    if (enemy.freezeTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = '#67e8f9';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+      ctx.lineWidth = 2;
+      ctx.fillRect(dx + 4, dy + 8, sprite.width - 8, sprite.height - 14);
+      ctx.strokeRect(dx + 4, dy + 8, sprite.width - 8, sprite.height - 14);
+      ctx.restore();
+    }
+
+    // Burn flickering ember sparks
+    if (enemy.burnTimer > 0) {
+      const fx = Math.round(enemy.x + Math.sin(elapsed * 18) * 12);
+      const fy = Math.round(dy + 8 - ((elapsed * 30) % 14));
+      ctx.fillStyle = '#ff6b35';
+      ctx.fillRect(fx, fy, 6, 6);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(fx + 1, fy + 1, 3, 3);
+    }
+
+    // Enemy Name & HP Bar
+    const barW = enemy.isBoss ? 68 : 42;
+    const bx = Math.round(enemy.x - barW / 2);
+    const by = Math.round(dy - 10);
+    ctx.fillStyle = '#12161f';
+    ctx.fillRect(bx - 1, by - 1, barW + 2, 7);
+    ctx.fillStyle = enemy.isBoss ? '#f59e0b' : '#ef4444';
+    ctx.fillRect(bx, by, Math.max(0, Math.round((enemy.hp / enemy.maxHp) * barW)), 5);
+
+    if (enemy.isBoss) {
+      ctx.save();
+      ctx.font = 'bold 11px "Courier New", Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(`👑 ${enemy.name}`, Math.round(enemy.x), by - 5);
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Level-Up VFX: Drop an 84px pixel light beam on the hero; flash white, then narrow out.
+   */
+  drawLevelUpBeams(ctx, camY, localPlayer) {
+    if (this.levelUpBeams.length === 0) return;
+    ctx.save();
+    for (const b of this.levelUpBeams) {
+      const cx = Math.round(b.followLocal && localPlayer ? localPlayer.x : b.x);
+      const footY = Math.round((b.followLocal && localPlayer ? localPlayer.y : b.y) + 10);
+      const topY = Math.round(camY - 24);
+      const totalH = Math.max(120, footY - topY);
+
+      const t = b.age;
+      const dropEnd = 0.14;
+      const flashEnd = 0.36;
+
+      let beamW = 84; // Exact 84px pixel beam width!
+      let curBottom = footY;
+      let isWhiteFlash = false;
+      let alpha = 1;
+
+      if (t < dropEnd) {
+        // Phase 1: Drop straight down onto hero at full 84px width
+        const p = t / dropEnd;
+        curBottom = Math.round(topY + totalH * p);
+        beamW = 84;
+      } else if (t < flashEnd) {
+        // Phase 2: Full 84px pure WHITE flash!
+        beamW = 84;
+        isWhiteFlash = true;
+      } else {
+        // Phase 3: Narrow out from 84px -> 0px in crisp 3px pixel steps!
+        const p = Math.min(1, (t - flashEnd) / Math.max(0.01, b.duration - flashEnd));
+        const eased = p * p;
+        beamW = Math.round((84 * (1 - eased)) / 3) * 3;
+        alpha = Math.max(0, 1 - p * 0.72);
+      }
+
+      if (beamW <= 0) continue;
+      const leftX = Math.round(cx - beamW / 2);
+      const drawH = Math.max(0, curBottom - topY);
+
+      ctx.globalAlpha = alpha;
+      if (isWhiteFlash) {
+        // Intense 84px pure white pixel light beam + ground impact flash
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(leftX, topY, beamW, drawH);
+        // Pixel-stepped bright halo impact ring at hero's feet
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.fillRect(leftX - 6, footY - 9, beamW + 12, 12);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(leftX - 3, topY, 3, drawH);
+        ctx.fillRect(leftX + beamW, topY, 3, drawH);
+      } else {
+        // Outer golden-cyan pixel borders + pure white center column
+        ctx.fillStyle = '#7dd3fc';
+        ctx.fillRect(leftX, topY, beamW, drawH);
+        if (beamW >= 12) {
+          ctx.fillStyle = '#fef08a';
+          ctx.fillRect(leftX + 3, topY, beamW - 6, drawH);
+        }
+        if (beamW >= 24) {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(leftX + 9, topY, beamW - 18, drawH);
+        } else {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(leftX + Math.floor(beamW / 3), topY, Math.max(3, Math.floor(beamW / 3)), drawH);
+        }
+        // Crisp pixel light pad at hero's feet
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(leftX, footY - 6, beamW, 6);
+      }
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Shift Dash VFX: Pop 3 tall pixel air rings along the path: 74, 56 and 40px in radius.
+   */
+  drawDashRings(ctx) {
+    if (this.dashRings.length === 0) return;
+    ctx.save();
+    for (const r of this.dashRings) {
+      if (r.age < 0) continue;
+      const p = Math.min(1, r.age / r.duration);
+      // Fast energetic "pop" open, then slight airy expansion & crisp fade
+      const popScale = p < 0.16 ? 0.52 + (p / 0.16) * 0.48 : 1.0 + (p - 0.16) * 0.08;
+      const ry = r.radius * popScale; // Exact tall air ring vertical radius: 74, 56, 40px!
+      const rx = Math.max(10, ry * 0.36); // Tall slender air ring proportions
+      const alpha = Math.max(0, 1 - p * p);
+
+      const segments = Math.max(24, Math.round(r.radius * 0.65));
+      ctx.globalAlpha = alpha;
+
+      // Pixel-quantized tall air ring (3x3 pixel blocks around the elliptical ring)
+      for (let i = 0; i < segments; i += 1) {
+        const ang = (Math.PI * 2 * i) / segments;
+        const px = Math.round((r.x + Math.cos(ang) * rx) / 3) * 3;
+        const py = Math.round((r.y + Math.sin(ang) * ry) / 3) * 3;
+        ctx.fillStyle = p < 0.22 ? '#ffffff' : '#bae6fd';
+        ctx.fillRect(px - 1, py - 1, 4, 4);
+      }
+
+      // Crisp inner pure-white highlight ring
+      ctx.globalAlpha = alpha * 0.85;
+      for (let i = 0; i < segments; i += 2) {
+        const ang = (Math.PI * 2 * i) / segments;
+        const px = Math.round((r.x + Math.cos(ang) * (rx - 3)) / 3) * 3;
+        const py = Math.round((r.y + Math.sin(ang) * (ry - 3)) / 3) * 3;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(px, py, 3, 3);
+      }
+    }
+    ctx.restore();
+  }
+
+  drawSlashArcs(ctx) {
+    if (this.slashArcs.length === 0) return;
+    ctx.save();
+    for (const s of this.slashArcs) {
+      const p = Math.min(1, s.age / s.duration);
+      const alpha = 1 - p;
+      ctx.globalAlpha = alpha;
+      const startA = s.angle - 1.1;
+      const endA = s.angle + 1.1;
+      const steps = 14;
+      for (let i = 0; i <= steps; i += 1) {
+        const a = startA + ((endA - startA) * i) / steps;
+        const rad = s.radius * (0.75 + p * 0.35);
+        const px = Math.round((s.x + Math.cos(a) * rad) / 3) * 3;
+        const py = Math.round((s.y + Math.sin(a) * rad) / 3) * 3;
+        ctx.fillStyle = s.color;
+        ctx.fillRect(px - 3, py - 3, 6, 6);
+        ctx.fillStyle = s.glow;
+        ctx.fillRect(px - 1, py - 1, 3, 3);
+      }
+    }
+    ctx.restore();
+  }
+
+  drawBurstRings(ctx) {
+    if (this.burstRings.length === 0) return;
+    ctx.save();
+    for (const b of this.burstRings) {
+      const p = Math.min(1, b.age / b.duration);
+      const rad = Math.max(8, b.maxRadius * (0.2 + p * 0.85));
+      ctx.globalAlpha = Math.max(0, 1 - p);
+      const steps = Math.max(20, Math.round(rad * 0.55));
+      for (let i = 0; i < steps; i += 1) {
+        const a = (Math.PI * 2 * i) / steps;
+        const px = Math.round((b.x + Math.cos(a) * rad) / 3) * 3;
+        const py = Math.round((b.y + Math.sin(a) * rad * 0.72) / 3) * 3;
+        ctx.fillStyle = i % 2 === 0 ? b.glow : b.color;
+        ctx.fillRect(px - 2, py - 2, 5, 5);
+      }
+    }
+    ctx.restore();
+  }
+
+  drawLightningBolts(ctx) {
+    if (this.lightningBolts.length === 0) return;
+    ctx.save();
+    for (const l of this.lightningBolts) {
+      const alpha = Math.max(0, 1 - l.age / l.duration);
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#60a5fa';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      l.points.forEach((pt, idx) => {
+        if (idx === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      });
+      ctx.stroke();
+
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  drawVfxParticles(ctx) {
+    if (this.vfxParticles.length === 0) return;
+    ctx.save();
+    for (const p of this.vfxParticles) {
+      const alpha = Math.max(0, 1 - p.age / p.duration);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+    }
+    ctx.restore();
+  }
+
   renderMinimap(state) {
     const { activeSpace, localPlayer, remotePlayers, npcs, elapsed } = state;
     const mctx = this.minimapCtx;
@@ -861,6 +1488,18 @@ export class WorldRenderer {
         Math.round(this.viewW * sx),
         Math.round(this.viewH * sy)
       );
+    }
+
+    // Show Dungeon Monsters & Boss on Minimap
+    if (activeSpace.isDungeon && activeSpace.dungeonState?.enemies) {
+      for (const e of activeSpace.dungeonState.enemies) {
+        if (!e.alive) continue;
+        const ex = Math.round(e.x * sx);
+        const ey = Math.round(e.y * sy);
+        mctx.fillStyle = e.isBoss ? '#f59e0b' : '#ef4444';
+        const sz = e.isBoss ? 6 : 4;
+        mctx.fillRect(ex - sz / 2, ey - sz / 2, sz, sz);
+      }
     }
 
     for (const npc of npcs) {
